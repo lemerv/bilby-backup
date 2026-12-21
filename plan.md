@@ -122,18 +122,9 @@ Both pin their actions by commit SHA and run on `macos-15` (Apple silicon; free 
 
 #### The new repo
 
-Set up before any Phase 14 code, so the phase is built there. Nothing here changes this folder or its repo.
-
-1. **A clean copy.** Create `~/VSCode/bilby-backup` and copy this folder's working tree into it, leaving out `.git`, `.venv`, caches, `handoff-phase-13.md`, `spikes/` and `reference/`. `reference/` holds real logs, photo names and screenshots of this Mac. `test_logs.py` already skips its real-log tests without it, and `tests/fixtures/rsync/gnu-stop-timing-runs.json` gets checked for anything it took from there.
-2. **Tidy what becomes public.** From the first commit, everything in the new repo is public, plan.md and CLAUDE.md included. In the copy, replace this Mac's specifics (the home folder, drive and folder names, photo names and IDs) with neutral examples (`~`, "an external drive", `IMG_0001.HEIC`). Shorten plan.md's Done table and Outstanding to what's still useful. Add `LICENSE` (MIT) and a README for users: what it does, install, the Gatekeeper step, building from source. The user reads the result before the first commit.
-3. **A fresh history.** `git init` there, with the author `lemerv` and GitHub's noreply email (no personal address), and one first commit: "Bilby Backup: first public commit".
-4. **On the user's go:** create `lemerv/bilby-backup` as a public repo (`gh repo create`) and push. The full test suite and CI must pass there.
-5. **Keep the old history.** Write a `git bundle` of this repo next to this folder, as a single-file copy. Then, on the user's go, archive `lemerv/photos-backup-monitor` on GitHub (archived, still private, not deleted).
-6. **Claude's memory and settings** for the new folder start empty. Copy the two memory notes (plain explanations, short answers) and the project's `.claude/` settings, if any, into the new project.
+Done (2026-12-21): this repo was set up from a clean copy of the old one, with a fresh history; creating it on GitHub and archiving the old repo each wait for the user's go.
 
 #### Build order on the branch
-
-In `~/VSCode/bilby-backup`, after The new repo above.
 
 1. **Spike (scratchpad):** python-build-standalone with PySide6-Essentials and osxphotos in a throwaway bundle; the launcher loading it; `osxphotos albums --json` and the app's window running from it; rsync built without the optional libraries passing `test_folder_backup`; the path-free plist registered from a throwaway job; the DMG size. Results go to docs/ before the real code.
 2. `packaging/versions.toml`, `requirements-app.txt`, and `pbm.build_app`, with `install-app` built on it.
