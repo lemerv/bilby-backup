@@ -1,0 +1,21 @@
+{
+  "result": [
+    {
+      "folder": "Desktop",
+      "readable": true
+    },
+    {
+      "folder": "Documents",
+      "readable": true
+    },
+    {
+      "folder": "USBDRIVE",
+      "readable": true
+    },
+    {
+      "pid": 12345,
+      "executable": "/Users/test/VSCode/osxphotos-backup/.venv/bin/python"
+    }
+  ],
+  "error": null
+}

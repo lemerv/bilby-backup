@@ -1,0 +1,4 @@
+Backup started: Sat Nov 14 03:00:04 AEDT 2026
+Settings: skip_shared_albums=yes, missing_is_failure=no, frequency=weekly, weekday=sat, start_hour=3, destination=/Volumes/Photo Drive/Photos Export
+Destination not available: /Volumes/Photo Drive/Photos Export
+Backup finished: Sat Nov 14 03:00:04 AEDT 2026, exit code: 0

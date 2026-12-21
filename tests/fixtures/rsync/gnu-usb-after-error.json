@@ -1,0 +1,12 @@
+{
+  "files_after_failed_copy": [
+    "._.state.json",
+    "._nested",
+    ".state.json",
+    "nested/._deleted.txt",
+    "nested/._edited.txt",
+    "nested/deleted.txt",
+    "nested/edited.txt"
+  ],
+  "target": "/Volumes/USBDRIVE/pbm-test"
+}

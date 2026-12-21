@@ -1,0 +1,50 @@
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+
+root = Path('/private/tmp/pbm-phase-11')
+stamp = datetime.datetime.now().strftime('%Y-%m-%d %H-%M')
+records = []
+for mode in ['--delete', '--delete-before', '--delete-during', '--delete-delay', '--delete-after']:
+    for ownership in ['archive', 'no-owner-group']:
+        case = root / 'delete-excluded-modes' / (mode[2:] + '-' + ownership)
+        source = case / 'Source'
+        mirror = case / 'Destination/Source'
+        removed = case / 'Destination/Removed' / stamp
+        source.mkdir(parents=True)
+        mirror.mkdir(parents=True)
+        contents = {'.state.json': 'old state', 'keep.txt': 'keep', '.hidden/gone.json': 'hidden gone',
+                    'nested/gone.txt': 'ordinary gone', 'gone-dir/child/file.txt': 'whole folder gone'}
+        for name, value in contents.items():
+            for parent in [source, mirror]:
+                p = parent / name
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(value)
+                os.utime(p, (1700000000, 1700000000))
+        old = {name: (mirror / name).stat().st_ino for name in contents}
+        for name in contents:
+            if name not in ['.state.json', 'keep.txt']:
+                (source / name).unlink()
+        (source / 'gone-dir/child').rmdir()
+        (source / 'gone-dir').rmdir()
+        (source / '.state.json').write_text('new state, different size')
+        source_before = {str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest() for p in source.rglob('*') if p.is_file()}
+        command = ['/usr/bin/rsync', '-a', '--extended-attributes', '--whole-file', '--backup', mode,
+                   '--delete-excluded', '--backup-dir=' + str(removed), '--itemize-changes', '--stats',
+                   '--out-format=%i|%l|%n%L']
+        if ownership == 'no-owner-group':
+            command += ['--no-owner', '--no-group']
+        command += [str(source) + '/', str(mirror) + '/']
+        p = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        source_after = {str(p.relative_to(source)): hashlib.sha256(p.read_bytes()).hexdigest() for p in source.rglob('*') if p.is_file()}
+        record = dict(mode=mode, ownership=ownership, command=command, returncode=p.returncode,
+                      stdout=p.stdout, stderr=p.stderr, source_unchanged=source_before == source_after,
+                      archived={name: (removed / name).is_file() and (removed / name).stat().st_ino == old[name] for name in contents if name != 'keep.txt'},
+                      mirror_files=sorted(str(p.relative_to(mirror)) for p in mirror.rglob('*') if p.is_file()),
+                      mirror_directories=sorted(str(p.relative_to(mirror)) for p in mirror.rglob('*') if p.is_dir()))
+        records.append(record)
+        (root / 'delete-excluded-modes.json').write_text(json.dumps(records, indent=2) + '\n')
+        print(json.dumps({key: value for key, value in record.items() if key not in ['command', 'stdout']}, indent=2), flush=True)

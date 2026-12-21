@@ -1,0 +1,91 @@
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import subprocess
+
+root = Path('/private/tmp/pbm-phase-11')
+case = root / 'gnu-archive'
+source = case / 'Source'
+mirror = case / 'Destination/Source'
+removed = case / 'Destination/Removed' / datetime.datetime.now().strftime('%Y-%m-%d %H-%M')
+source.mkdir(parents=True)
+mirror.mkdir(parents=True)
+skip = ['.DS_Store', '.Spotlight-V100', '.fseventsd', '.Trashes', '.TemporaryItems', '.DocumentRevisions-V100']
+files = {'.state.json': '{"v":1}', '.hidden/edited.json': 'hidden old',
+         '.hidden/deleted.json': 'hidden gone', 'nested/edited.txt': 'visible old',
+         'nested/deleted.txt': 'visible gone', 'unchanged.txt': 'keep me',
+         'gone-dir/nested/file.txt': 'gone directory', 'name with spaces.txt': 'spaces gone',
+         'line\nbreak.txt': 'newline gone', 'a|b.txt': 'delimiter gone'}
+tags = plistlib.dumps(['PBM Test\n6'])
+comment = plistlib.dumps('PBM throwaway comment')
+for name, content in files.items():
+    p = source / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content)
+    os.utime(p, (1700000000, 1700000000))
+for key, value in [('com.apple.metadata:_kMDItemUserTags', tags), ('com.apple.metadata:kMDItemFinderComment', comment)]:
+    subprocess.run(['/usr/bin/xattr', '-wx', key, value.hex(), str(source / '.state.json')], timeout=30, check=True)
+for name in skip:
+    p = source / name
+    p.mkdir()
+    (p / 'ignored.txt').write_text('skip this')
+base = ['/opt/homebrew/bin/rsync', '-a', '--acls', '--xattrs', '--whole-file', '--backup', '--delete',
+        '--backup-dir=' + str(removed), '--itemize-changes', '--stats', '--out-format=%i|%l|%n%L']
+base += ['--exclude=' + name for name in skip]
+records = []
+
+def snapshot(parent):
+    return {str(p.relative_to(parent)): {'inode': p.stat().st_ino, 'mtime': p.stat().st_mtime_ns,
+            'hash': hashlib.sha256(p.read_bytes()).hexdigest()}
+            for p in parent.rglob('*') if p.is_file()}
+
+def run(label, dry=False):
+    source_before = snapshot(source)
+    command = base + (['--dry-run'] if dry else []) + [str(source) + '/', str(mirror) + '/']
+    p = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    record = dict(label=label, command=command, returncode=p.returncode, stdout=p.stdout, stderr=p.stderr)
+    records.append(record)
+    (root / 'gnu-archive-runs.json').write_text(json.dumps(records, indent=2) + '\n')
+    print(json.dumps(record, indent=2), flush=True)
+    assert p.returncode == 0 and not p.stderr
+    assert snapshot(source) == source_before
+    return p
+
+run('first')
+assert set(snapshot(mirror)) == set(files)
+for key, value in [('com.apple.metadata:_kMDItemUserTags', tags), ('com.apple.metadata:kMDItemFinderComment', comment)]:
+    p = subprocess.run(['/usr/bin/xattr', '-px', key, str(mirror / '.state.json')], capture_output=True, text=True, timeout=30, check=True)
+    assert bytes.fromhex(p.stdout) == value
+edited = ['.state.json', '.hidden/edited.json', 'nested/edited.txt']
+deleted = [name for name in files if name not in edited + ['unchanged.txt']]
+old = snapshot(mirror)
+for name in edited:
+    (source / name).write_text('new contents, longer than before')
+    os.utime(source / name, (1700000010, 1700000010))
+for name in deleted:
+    (source / name).unlink()
+(source / 'gone-dir/nested').rmdir()
+(source / 'gone-dir').rmdir()
+dry = run('dry', True)
+assert snapshot(mirror) == old and not removed.exists()
+run('update')
+observations = {
+    'archived': {name: {'exists': (removed / name).is_file(),
+                        'same_inode': (removed / name).is_file() and (removed / name).stat().st_ino == old[name]['inode'],
+                        'same_content': (removed / name).is_file() and hashlib.sha256((removed / name).read_bytes()).hexdigest() == old[name]['hash']}
+                 for name in edited + deleted},
+    'mirror_files': sorted(snapshot(mirror)),
+    'source_user_files': sorted(set(snapshot(source)) - {s + '/ignored.txt' for s in skip}),
+    'dry_deletion_lines': [line for line in dry.stdout.splitlines() if line.startswith('*deleting ')],
+    'skip_names_absent_from_mirror': all(not (mirror / s).exists() for s in skip),
+}
+(root / 'gnu-archive-observations.json').write_text(json.dumps(observations, indent=2) + '\n')
+print(json.dumps(observations, indent=2), flush=True)
+assert all(all(item.values()) for item in observations['archived'].values())
+assert observations['mirror_files'] == observations['source_user_files']
+run('no-change-dry', True)
+run('no-change')
+run('repeat-no-change')

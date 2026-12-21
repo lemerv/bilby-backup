@@ -1,0 +1,83 @@
+[
+  {
+    "label": "first",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--exclude=.DS_Store",
+      "--exclude=.Spotlight-V100",
+      "--exclude=.fseventsd",
+      "--exclude=.Trashes",
+      "--exclude=.TemporaryItems",
+      "--exclude=.DocumentRevisions-V100",
+      "--extended-attributes",
+      "/private/tmp/pbm-phase-11/archive/Source/",
+      "/private/tmp/pbm-phase-11/archive/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": ">f+++++++|512|._.\ncd+++++++|128|.hidden/\n>f+++++++|7|.state.json\n>f+++++++|14|a|b.txt\ncd+++++++|96|gone-dir/\n>f+++++++|12|line\\#012break.txt\n>f+++++++|11|name with spaces.txt\ncd+++++++|128|nested/\n>f+++++++|7|unchanged.txt\n>f+++++++|7|._.state.json\n>f+++++++|14|._a|b.txt\n>f+++++++|12|._line\\#012break.txt\n>f+++++++|11|._name with spaces.txt\n>f+++++++|7|._unchanged.txt\n>f+++++++|128|._.hidden\n>f+++++++|11|.hidden/deleted.json\n>f+++++++|10|.hidden/edited.json\n>f+++++++|11|.hidden/._deleted.json\n>f+++++++|10|.hidden/._edited.json\n>f+++++++|96|._gone-dir\ncd+++++++|96|gone-dir/nested/\n>f+++++++|96|gone-dir/._nested\n>f+++++++|14|gone-dir/nested/file.txt\n>f+++++++|14|gone-dir/nested/._file.txt\n>f+++++++|128|._nested\n>f+++++++|12|nested/deleted.txt\n>f+++++++|11|nested/edited.txt\n>f+++++++|12|nested/._deleted.txt\n>f+++++++|11|nested/._edited.txt\nNumber of files: 30\nNumber of files transferred: 25\nTotal file size: 1178 B\nTotal transferred file size: 1178 B\nUnmatched data: 3085 B\nMatched data: 0 B\nFile list size: 1231 B\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.002 seconds\nTotal sent: 5510 B\nTotal received: 594 B\n\nsent 5510 bytes  received 594 bytes  670769 bytes/sec\ntotal size is 1178  speedup is 0.19\n",
+    "stderr": ""
+  },
+  {
+    "label": "dry",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--exclude=.DS_Store",
+      "--exclude=.Spotlight-V100",
+      "--exclude=.fseventsd",
+      "--exclude=.Trashes",
+      "--exclude=.TemporaryItems",
+      "--exclude=.DocumentRevisions-V100",
+      "--dry-run",
+      "/private/tmp/pbm-phase-11/archive/Source/",
+      "/private/tmp/pbm-phase-11/archive/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": "*deleting nested/deleted.txt\n*deleting .hidden/deleted.json\n*deleting gone-dir/nested/file.txt\n*deleting gone-dir/nested/\n*deleting gone-dir/\n*deleting name with spaces.txt\n*deleting line\\#012break.txt\n*deleting a|b.txt\n>f.st....|32|.state.json\n>f.st....|32|.hidden/edited.json\n>f.st....|32|nested/edited.txt\nNumber of files: 7\nNumber of files transferred: 3\nTotal file size: 103 B\nTotal transferred file size: 96 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 270 B\nTotal sent: 308 B\nTotal received: 38 B\n\nsent 308 bytes  received 38 bytes  164761 bytes/sec\ntotal size is 103  speedup is 0.30\n",
+    "stderr": ""
+  },
+  {
+    "label": "update",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--exclude=.DS_Store",
+      "--exclude=.Spotlight-V100",
+      "--exclude=.fseventsd",
+      "--exclude=.Trashes",
+      "--exclude=.TemporaryItems",
+      "--exclude=.DocumentRevisions-V100",
+      "--extended-attributes",
+      "/private/tmp/pbm-phase-11/archive/Source/",
+      "/private/tmp/pbm-phase-11/archive/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": "*deleting nested/deleted.txt\n*deleting .hidden/deleted.json\n*deleting gone-dir/nested/file.txt\n*deleting gone-dir/nested/\n*deleting gone-dir/\n*deleting name with spaces.txt\n*deleting line\\#012break.txt\n*deleting a|b.txt\n>f+++++++|384|._.\n>f.st....|32|.state.json\n>f+++++++|32|._.state.json\n>f+++++++|7|._unchanged.txt\n>f+++++++|96|._.hidden\n>f.st....|32|.hidden/edited.json\n>f+++++++|32|.hidden/._edited.json\n>f+++++++|96|._nested\n>f.st....|32|nested/edited.txt\n>f+++++++|32|nested/._edited.txt\nNumber of files: 14\nNumber of files transferred: 10\nTotal file size: 782 B\nTotal transferred file size: 775 B\nUnmatched data: 1768 B\nMatched data: 0 B\nFile list size: 547 B\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.001 seconds\nTotal sent: 2795 B\nTotal received: 240 B\n\nsent 2795 bytes  received 240 bytes  374691 bytes/sec\ntotal size is 782  speedup is 0.26\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16/nested/deleted.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16/.hidden/deleted.json: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16/./gone-dir/nested/file.txt: fchownat: Operation not permitted\nrsync(PID): error: ./gone-dir/nested: backup_to_dir: /private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16/./gone-dir/nested: File exists\nrsync(PID): error: ./gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16/./gone-dir: File exists\nrsync(PID): error: /private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16/./name with spaces.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16/./line\nbreak.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/archive/Destination/Removed/2026-11-15 19-16/./a|b.txt: fchownat: Operation not permitted\n"
+  }
+]

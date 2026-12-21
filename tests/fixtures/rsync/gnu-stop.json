@@ -1,0 +1,27 @@
+{
+  "label": "stop",
+  "command": [
+    "/opt/homebrew/bin/rsync",
+    "-a",
+    "--acls",
+    "--xattrs",
+    "--whole-file",
+    "--backup",
+    "--delete",
+    "--itemize-changes",
+    "--stats",
+    "--out-format=%i|%l|%n%L",
+    "--outbuf=L",
+    "--backup-dir=/private/tmp/pbm-phase-11/stop/Destination/Removed/2026-11-15 19-35",
+    "--bwlimit=2048",
+    "/private/tmp/pbm-phase-11/stop/Source/",
+    "/private/tmp/pbm-phase-11/stop/Destination/Source/"
+  ],
+  "returncode": 20,
+  "during": {
+    ".state.json.MLMYi0": 0
+  },
+  "after": {},
+  "stdout": ">f+++++++++|134217728|.state.json\n",
+  "stderr": "rsync error: received SIGINT, SIGTERM, or SIGHUP (code 20) at rsync.c(874) [sender=3.5.2]\nrsync error: received SIGUSR1 (code 19) at main.c(1691) [generator=3.5.2]\n"
+}

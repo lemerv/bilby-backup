@@ -1,0 +1,23 @@
+Backup started: Fri Nov 13 11:40:02 AEDT 2026
+Settings: skip_shared_albums=yes, missing_is_failure=yes
+osxphotos version: 0.78.0
+Exporting 2 photos to /Users/test/Export...
+Exporting IMG_0001.HEIC (AAAAAAAA-0000-0000-0000-000000000001.heic) (1/2)
+Error exporting photo (AAAAAAAA-0000-0000-0000-000000000001: IMG_0001.HEIC) as 2026-11-01_10-00-00_IMG_0001.HEIC: [Errno 11] Resource deadlock avoided: '/Users/test/Export/2026/11/01/2026-11-01_10-00-00_IMG_0001.HEIC.xmp'
+Exporting Mum's IMG_0002.HEIC (BBBBBBBB-0000-0000-0000-000000000002.heic) (2/2)
+Error exporting photo (BBBBBBBB-0000-0000-0000-000000000002: Mum's IMG_0002.HEIC) as 2026-11-02_11-00-00_Mum's IMG_0002.HEIC: [Errno 11] Resource deadlock avoided: "/Users/test/Export/2026/11/02/2026-11-02_11-00-00_Mum's IMG_0002.HEIC.xmp"
+Processed: 2 photos, exported: 0, updated: 0, skipped: 0, updated EXIF data: 0, missing: 0, error: 2, touched date: 0
+Elapsed time: 0:02:31
+Downloaded evicted sidecar: /Users/test/Export/2026/11/01/2026-11-01_10-00-00_IMG_0001.HEIC.xmp
+WARNING: Could not download evicted sidecar (brctl exit code 1): /Users/test/Export/2026/11/02/2026-11-02_11-00-00_Mum's IMG_0002.HEIC.xmp
+Retrying after downloading 1 evicted sidecar
+osxphotos version: 0.78.0
+Exporting 2 photos to /Users/test/Export...
+Exporting IMG_0001.HEIC (AAAAAAAA-0000-0000-0000-000000000001.heic) (1/2)
+Writing XMP sidecar /Users/test/Export/2026/11/01/2026-11-01_10-00-00_IMG_0001.HEIC.xmp
+Exporting Mum's IMG_0002.HEIC (BBBBBBBB-0000-0000-0000-000000000002.heic) (2/2)
+Error exporting photo (BBBBBBBB-0000-0000-0000-000000000002: Mum's IMG_0002.HEIC) as 2026-11-02_11-00-00_Mum's IMG_0002.HEIC: [Errno 11] Resource deadlock avoided: "/Users/test/Export/2026/11/02/2026-11-02_11-00-00_Mum's IMG_0002.HEIC.xmp"
+Processed: 2 photos, exported: 0, updated: 0, skipped: 1, updated EXIF data: 0, missing: 0, error: 1, touched date: 1
+Elapsed time: 0:02:36
+ERROR: Export reported missing files or errors
+Backup finished: Fri Nov 13 11:45:20 AEDT 2026, exit code: 1

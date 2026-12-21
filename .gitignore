@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Copies of real logs for tests and spikes (they name every photo); keep out of git
+reference/
+
+# macOS
+.DS_Store
+
+# Personal Claude Code settings (deny rules for this machine)
+.claude/settings.local.json

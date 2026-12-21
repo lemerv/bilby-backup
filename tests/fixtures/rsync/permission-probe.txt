@@ -1,0 +1,44 @@
+import json
+import os
+from pathlib import Path
+import sys
+
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QLabel
+from pbm.gui.tasks import Background
+
+
+def main():
+    app = QApplication.instance() or QApplication([])
+    app.setApplicationName('Photos Backup')
+    window = QLabel('Photos Backup is checking folder permissions.\nClick Allow on any macOS permission prompts.')
+    window.setWindowTitle('Photos Backup — folder permission check')
+    window.resize(480, 100)
+    window.show()
+    worker = Background(window)
+    root = Path('/private/tmp/pbm-phase-11')
+
+    def check():
+        results = []
+        for label, path in [('Desktop', Path.home() / 'Desktop'), ('Documents', Path.home() / 'Documents'),
+                            ('USBDRIVE', Path('/Volumes/USBDRIVE/pbm-test'))]:
+            try:
+                with os.scandir(path) as entries:
+                    # Names are neither retained nor logged.
+                    next(entries, None)
+                results.append(dict(folder=label, readable=True))
+            except OSError as exc:
+                results.append(dict(folder=label, readable=False, error=str(exc)))
+        results.append(dict(pid=os.getpid(), executable=sys.executable))
+        (root / 'permission-results.json').write_text(json.dumps(results, indent=2) + '\n')
+        return results
+
+    def done(task):
+        (root / 'permission-done.json').write_text(json.dumps(dict(result=task.result, error=task.error), indent=2) + '\n')
+        app.quit()
+
+    QTimer.singleShot(500, lambda: worker.start(check, done))
+    QTimer.singleShot(180000, app.quit)
+    app.exec()
+    sys.stdout.flush()
+    os._exit(0)

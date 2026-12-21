@@ -1,0 +1,21 @@
+{
+  "label": "hidden-update",
+  "command": [
+    "/usr/bin/rsync",
+    "-a",
+    "--whole-file",
+    "--backup",
+    "--delete",
+    "--backup-dir=/private/tmp/pbm-phase-11/hidden/Destination/Removed/2026-11-15 19-10",
+    "--itemize-changes",
+    "--stats",
+    "--out-format=%i|%l|%n%L",
+    "--extended-attributes",
+    "--verbose",
+    "/private/tmp/pbm-phase-11/hidden/Source/",
+    "/private/tmp/pbm-phase-11/hidden/Destination/Source/"
+  ],
+  "returncode": 0,
+  "stdout": "Transfer starting: 14 files\n>f+++++++|192|._.\n>f.st....|23|.state.json\n>f+++++++|23|._.state.json\n>f+++++++|9|._unchanged.txt\n>f+++++++|96|._.hidden\n>f.st....|23|.hidden/edited.json\n>f+++++++|23|.hidden/._edited.json\n>f+++++++|96|._nested\n>f.st....|23|nested/edited.txt\n>f+++++++|23|nested/._edited.txt\nNumber of files: 14\nNumber of files transferred: 10\nTotal file size: 540 B\nTotal transferred file size: 531 B\nUnmatched data: 2272 B\nMatched data: 0 B\nFile list size: 547 B\nTotal sent: 3299 B\nTotal received: 240 B\n\nsent 3299 bytes  received 240 bytes  693921 bytes/sec\ntotal size is 540  speedup is 0.15\n",
+  "stderr": ""
+}

@@ -1,0 +1,21 @@
+{
+  "label": "layout-dry",
+  "command": [
+    "/usr/bin/rsync",
+    "-a",
+    "--extended-attributes",
+    "--whole-file",
+    "--backup",
+    "--delete",
+    "--backup-dir=/private/tmp/pbm-phase-11/layout/Destination/Removed/2026-11-15 19-30",
+    "--itemize-changes",
+    "--stats",
+    "--out-format=%i|%l|%n%L",
+    "--dry-run",
+    "/private/tmp/pbm-phase-11/layout/Source/",
+    "/private/tmp/pbm-phase-11/layout/Destination/Source/"
+  ],
+  "returncode": 23,
+  "stdout": ">f+++++++|128|._.\n>f+++++++|9|._unchanged.txt\n>f+++++++|96|._nested\n>f.st....|23|nested/edited.txt\n>f+++++++|23|nested/._edited.txt\nNumber of files: 8\nNumber of files transferred: 5\nTotal file size: 288 B\nTotal transferred file size: 279 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 311 B\nTotal sent: 361 B\nTotal received: 50 B\n\nsent 361 bytes  received 50 bytes  195714 bytes/sec\ntotal size is 288  speedup is 0.70\n",
+  "stderr": "rsync(PID): error: ._.: openat: No such file or directory\nrsync(PID): error: ._unchanged.txt: openat: No such file or directory\nrsync(PID): error: ._nested: openat: No such file or directory\nrsync(PID): error: nested/._edited.txt: openat: No such file or directory\n"
+}

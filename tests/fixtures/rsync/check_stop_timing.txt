@@ -1,0 +1,105 @@
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import time
+
+root = Path('/private/tmp/pbm-phase-11')
+records = []
+binary = '/opt/homebrew/bin/rsync'
+base = [binary, '-a', '--acls', '--xattrs', '--whole-file', '--backup', '--delete',
+        '--itemize-changes', '--stats', '--out-format=%i|%l|%n%L', '--outbuf=L']
+
+def run(label, source, destination, extra=(), timeout=120):
+    removed = destination.parent / 'Removed' / datetime.datetime.now().strftime('%Y-%m-%d %H-%M')
+    command = base + ['--backup-dir=' + str(removed), *extra, str(source) + '/', str(destination) + '/']
+    started = time.monotonic()
+    p = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    record = dict(label=label, command=command, seconds=time.monotonic() - started,
+                  returncode=p.returncode, stdout=p.stdout, stderr=p.stderr)
+    records.append(record)
+    (root / 'gnu-stop-timing-runs.json').write_text(json.dumps(records, indent=2) + '\n')
+    print(json.dumps({k: v for k, v in record.items() if k != 'stdout'}, indent=2), flush=True)
+    assert p.returncode == 0 and not p.stderr
+    return record
+
+source = root / 'stop/Source'
+mirror = root / 'stop/Destination/Source'
+source.mkdir(parents=True)
+mirror.mkdir(parents=True)
+payload = os.urandom(1024 * 1024)
+with (source / '.state.json').open('wb') as handle:
+    for _ in range(128):
+        handle.write(payload)
+removed = mirror.parent / 'Removed' / datetime.datetime.now().strftime('%Y-%m-%d %H-%M')
+command = base + ['--backup-dir=' + str(removed), '--bwlimit=2048', str(source) + '/', str(mirror) + '/']
+with (root / 'gnu-stop.stdout').open('w') as out, (root / 'gnu-stop.stderr').open('w') as err:
+    p = subprocess.Popen(command, stdout=out, stderr=err, start_new_session=True)
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and not any(mirror.iterdir()):
+        time.sleep(0.05)
+    during = {q.name: q.stat().st_size for q in mirror.iterdir()}
+    time.sleep(0.5)
+    p.send_signal(signal.SIGTERM)
+    code = p.wait(timeout=15)
+    try:
+        os.killpg(p.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    after = {q.name: q.stat().st_size for q in mirror.iterdir()}
+stop_record = dict(label='stop', command=command, returncode=code, during=during, after=after,
+                   stdout=(root / 'gnu-stop.stdout').read_text(), stderr=(root / 'gnu-stop.stderr').read_text())
+(root / 'gnu-stop.json').write_text(json.dumps(stop_record, indent=2) + '\n')
+print(json.dumps(stop_record, indent=2), flush=True)
+assert not (mirror / '.state.json').exists(), 'Stopped first copy left a final-name file'
+run('resume-after-stop', source, mirror)
+assert hashlib.sha256((source / '.state.json').read_bytes()).digest() == hashlib.sha256((mirror / '.state.json').read_bytes()).digest()
+
+# Mutate a throwaway source while rsync is reading it, then verify the next run.
+source = root / 'changing/Source'
+mirror = root / 'changing/Destination/Source'
+source.mkdir(parents=True)
+mirror.mkdir(parents=True)
+with (source / 'changing.bin').open('wb') as handle:
+    for _ in range(16):
+        handle.write(payload)
+command = base + ['--backup-dir=' + str(mirror.parent / 'Removed' / 'changing'), '--bwlimit=8192', str(source) + '/', str(mirror) + '/']
+with (root / 'gnu-changing.stdout').open('w') as out, (root / 'gnu-changing.stderr').open('w') as err:
+    p = subprocess.Popen(command, stdout=out, stderr=err)
+    time.sleep(0.5)
+    with (source / 'changing.bin').open('ab') as handle:
+        handle.write(payload)
+    code = p.wait(timeout=30)
+changing_record = dict(label='changing-source', command=command, returncode=code,
+                       source_size=(source / 'changing.bin').stat().st_size,
+                       mirror_size=(mirror / 'changing.bin').stat().st_size,
+                       stdout=(root / 'gnu-changing.stdout').read_text(), stderr=(root / 'gnu-changing.stderr').read_text())
+(root / 'gnu-changing.json').write_text(json.dumps(changing_record, indent=2) + '\n')
+print(json.dumps(changing_record, indent=2), flush=True)
+run('resume-after-source-change', source, mirror)
+assert hashlib.sha256((source / 'changing.bin').read_bytes()).digest() == hashlib.sha256((mirror / 'changing.bin').read_bytes()).digest()
+
+source = root / 'timing/Source'
+mirror = root / 'timing/Destination/Source'
+source.mkdir(parents=True)
+mirror.mkdir(parents=True)
+start = time.monotonic()
+size = 320 * 1024
+block = os.urandom(size)
+for index in range(16384):
+    folder = source / f'd{index // 128:03d}'
+    folder.mkdir(exist_ok=True)
+    (folder / ('.state.json' if index % 128 == 0 else f'f{index:05d}.bin')).write_bytes(block)
+creation = time.monotonic() - start
+run('timing-first', source, mirror, timeout=180)
+run('timing-no-change', source, mirror, timeout=90)
+run('timing-counting-dry', source, mirror, ['--dry-run'], timeout=90)
+start = time.monotonic()
+count = sum(1 for p in source.rglob('*') if p.is_file())
+observations = dict(bytes=16384 * size, files=count, creation_seconds=creation,
+                    python_count_seconds=time.monotonic() - start)
+(root / 'gnu-timing-observations.json').write_text(json.dumps(observations, indent=2) + '\n')
+print(json.dumps(observations, indent=2), flush=True)

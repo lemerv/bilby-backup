@@ -1,0 +1,14 @@
+#!/bin/bash
+# Only used with an isolated HOME and STUB by test_folder_backup.py.
+case "$STUB" in /private/*|/var/*|/tmp/*) ;; *) exit 99 ;; esac
+n=$(( $(/bin/cat "$STUB/rsync-calls" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$STUB/rsync-calls"
+printf '%s\n' "$@" > "$STUB/rsync-args.$n"
+mode=copy
+for arg in "$@"; do [ "$arg" != --dry-run ] || mode=dry; done
+if [ "$mode" = copy ] && [ -f "$STUB/folder-sleep" ]; then
+    echo ready > "$STUB/folder-ready"
+    sleep 30
+fi
+/bin/cat "$STUB/folder-$mode.stdout" 2>/dev/null
+exit "$(/bin/cat "$STUB/folder-$mode.code" 2>/dev/null || echo 0)"

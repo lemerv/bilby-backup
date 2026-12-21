@@ -1,0 +1,2 @@
+Bad request.
+Could not find service "local.photos-backup.job" in domain for user gui: 501

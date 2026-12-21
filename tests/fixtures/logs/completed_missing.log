@@ -1,0 +1,6 @@
+Backup started: Sun Nov  8 03:16:02 AEDT 2026
+Settings: skip_shared_albums=yes, missing_is_failure=no
+osxphotos version: 0.78.0
+Processed: 64614 photos, exported: 0, updated: 0, skipped: 85151, missing: 450, error: 0
+WARNING: Export reported missing files; missing_is_failure=no
+Backup finished: Sun Nov  8 03:20:41 AEDT 2026, exit code: 0

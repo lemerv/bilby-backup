@@ -1,0 +1,64 @@
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import subprocess
+
+root = Path('/private/tmp/pbm-phase-11')
+source = Path('/Volumes/USBDRIVE/pbm-test/baseline')
+mirror = root / 'usb-baseline/Destination/baseline'
+info = subprocess.run(['/usr/sbin/diskutil', 'info', '-plist', '/Volumes/USBDRIVE'], capture_output=True, timeout=15, check=True)
+volume = plistlib.loads(info.stdout)
+assert volume['VolumeUUID'] == '11111111-0000-4000-8000-000000000006', 'Different USB volume'
+assert volume['MountPoint'] == '/Volumes/USBDRIVE'
+source.mkdir()
+mirror.mkdir(parents=True)
+removed = mirror.parent / 'Removed' / datetime.datetime.now().strftime('%Y-%m-%d %H-%M')
+for name in ['.state.json', 'nested/edited.txt', 'nested/deleted.txt']:
+    p = source / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text('USB original ' + name)
+    os.utime(p, (1700000000, 1700000000))
+attrs = {'com.apple.metadata:_kMDItemUserTags': plistlib.dumps(['PBM Test\n6']),
+         'com.apple.metadata:kMDItemFinderComment': plistlib.dumps('USB metadata test')}
+for key, value in attrs.items():
+    subprocess.run(['/usr/bin/xattr', '-wx', key, value.hex(), str(source / '.state.json')], timeout=30, check=True)
+files = sorted(str(p.relative_to(source)) for p in source.rglob('*') if p.is_file())
+hashes = {name: hashlib.sha256((source / name).read_bytes()).hexdigest() for name in files}
+base = ['/opt/homebrew/bin/rsync', '-a', '--acls', '--xattrs', '--whole-file', '--backup', '--delete',
+        '--backup-dir=' + str(removed), '--itemize-changes', '--stats', '--out-format=%i|%l|%n%L']
+records = []
+
+def run(label, dry=False):
+    command = base + (['--dry-run'] if dry else []) + [str(source) + '/', str(mirror) + '/']
+    p = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    record = dict(label=label, command=command, returncode=p.returncode, stdout=p.stdout, stderr=p.stderr)
+    records.append(record)
+    (root / 'apfs-usb-baseline-runs.json').write_text(json.dumps(records, indent=2) + '\n')
+    print(json.dumps(record, indent=2), flush=True)
+    assert p.returncode == 0 and not p.stderr
+
+run('first')
+for name, digest in hashes.items():
+    assert hashlib.sha256((mirror / name).read_bytes()).hexdigest() == digest, name
+for key, value in attrs.items():
+    if key.endswith('_kMDItemUserTags'):
+        continue
+    p = subprocess.run(['/usr/bin/xattr', '-px', key, str(mirror / '.state.json')], capture_output=True, text=True, timeout=30, check=True)
+    assert bytes.fromhex(p.stdout) == value
+run('no-change')
+old = {name: (mirror / name).stat().st_ino for name in ['.state.json', 'nested/deleted.txt']}
+(source / '.state.json').write_text('{"changed":"on USB"}')
+os.utime(source / '.state.json', (1700000020, 1700000020))
+(source / 'nested/deleted.txt').unlink()
+run('dry', True)
+run('update')
+observations = dict(volume_name=volume['VolumeName'], filesystem=volume.get('FilesystemType'),
+                    source_files=files, physical_appledouble=[name for name in files if Path(name).name.startswith('._')],
+                    metadata_verified=['com.apple.metadata:kMDItemFinderComment'], finder_tags_required=False,
+                    archived={name: (removed / name).is_file() and (removed / name).stat().st_ino == inode for name, inode in old.items()})
+(root / 'apfs-usb-baseline-observations.json').write_text(json.dumps(observations, indent=2) + '\n')
+print(json.dumps(observations, indent=2), flush=True)
+assert all(observations['archived'].values())

@@ -1,0 +1,23 @@
+#!/bin/sh
+# A stand-in for the app's launcher in its --service modes, for tests. It
+# never calls SMAppService. The registration is a number in
+# $FAKE_SERVICE_STATE (SMAppService.Status: 0 not registered, 1 enabled,
+# 2 requires approval); register and unregister change it and append
+# "service <verb>" to $FAKE_LAUNCHCTL_LOG. $FAKE_SERVICE_FAIL=<verb> makes
+# that verb fail, as SMAppService does, with an error line.
+[ "$1" = "--service" ] || { echo "error not a --service call"; exit 64; }
+STATE=$(cat "$FAKE_SERVICE_STATE" 2>/dev/null || echo 0)
+if [ "$2" != status ]; then
+    echo "service $2" >> "${FAKE_LAUNCHCTL_LOG:-/dev/null}"
+    if [ "$FAKE_SERVICE_FAIL" = "$2" ]; then
+        echo "error Operation not permitted"
+        echo "status $STATE"
+        exit 1
+    fi
+    case "$2" in
+    register) STATE=${FAKE_SERVICE_REGISTERS_AS:-1} ;;
+    unregister) STATE=0 ;;
+    esac
+    echo "$STATE" > "$FAKE_SERVICE_STATE"
+fi
+echo "status $STATE"

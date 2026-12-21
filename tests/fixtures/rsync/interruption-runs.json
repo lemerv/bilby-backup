@@ -1,0 +1,70 @@
+[
+  {
+    "replace": false,
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/private/tmp/pbm-phase-11/interruption/Destination/Removed/2026-11-15 19-49",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--outbuf=L",
+      "--bwlimit=8192",
+      "/private/tmp/pbm-phase-11/interruption/Source/",
+      "/private/tmp/pbm-phase-11/interruption/Destination/Source/"
+    ],
+    "returncode": 20,
+    "during": {
+      ".state.json.cMW9n7": 1572864
+    },
+    "after": {},
+    "stdout": ">f+++++++++|67108864|.state.json\n",
+    "stderr": "rsync error: received SIGINT, SIGTERM, or SIGHUP (code 20) at rsync.c(874) [sender=3.5.2]\nrsync error: received SIGUSR1 (code 19) at main.c(1691) [generator=3.5.2]\n",
+    "resumed": {
+      "returncode": 0,
+      "stdout": ".d..t......|96|./\n>f+++++++++|67108864|.state.json\n\nNumber of files: 2 (reg: 1, dir: 1)\nNumber of created files: 1 (reg: 1)\nNumber of deleted files: 0\nNumber of regular files transferred: 1\nTotal file size: 67,108,864 bytes\nTotal transferred file size: 67,108,864 bytes\nLiteral data: 67,108,864 bytes\nNumber of 4 KiB logical blocks touched: 16,384\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 67,125,417\nTotal bytes received: 46\n\nsent 67,125,417 bytes  received 46 bytes  134,250,926.00 bytes/sec\ntotal size is 67,108,864  speedup is 1.00\n",
+      "stderr": "",
+      "hash_matches": true
+    }
+  },
+  {
+    "replace": true,
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/private/tmp/pbm-phase-11/interruption/Destination/Removed/2026-11-15 19-49",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--outbuf=L",
+      "--bwlimit=8192",
+      "/private/tmp/pbm-phase-11/interruption/Source/",
+      "/private/tmp/pbm-phase-11/interruption/Destination/Source/"
+    ],
+    "returncode": 20,
+    "during": {
+      ".state.json.15l9Ki": 1572864
+    },
+    "after": {
+      ".state.json": 25
+    },
+    "stdout": ">f.st......|67108864|.state.json\n",
+    "stderr": "rsync error: received SIGINT, SIGTERM, or SIGHUP (code 20) at rsync.c(874) [sender=3.5.2]\nrsync error: received SIGUSR1 (code 19) at main.c(1691) [generator=3.5.2]\n",
+    "resumed": {
+      "returncode": 0,
+      "stdout": ".d..t......|96|./\n>f.st......|67108864|.state.json\n\nNumber of files: 2 (reg: 1, dir: 1)\nNumber of created files: 0\nNumber of deleted files: 0\nNumber of regular files transferred: 1\nTotal file size: 67,108,864 bytes\nTotal transferred file size: 67,108,864 bytes\nLiteral data: 67,108,864 bytes\nNumber of 4 KiB logical blocks touched: 16,384\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.002 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 67,125,416\nTotal bytes received: 45\n\nsent 67,125,416 bytes  received 45 bytes  134,250,922.00 bytes/sec\ntotal size is 67,108,864  speedup is 1.00\n",
+      "stderr": "",
+      "hash_matches": true
+    }
+  }
+]

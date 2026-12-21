@@ -1,0 +1,23 @@
+[
+  {
+    "label": "first",
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/private/tmp/pbm-phase-11/usb/Destination/Removed/2026-11-15 19-37",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/Volumes/USBDRIVE/pbm-test/",
+      "/private/tmp/pbm-phase-11/usb/Destination/pbm-test/"
+    ],
+    "returncode": 23,
+    "stdout": "IO error encountered -- skipping file deletion\n.d...p.g...|8192|./\n>f+++++++++|24|.state.json\ncd+++++++++|8192|nested/\n>f+++++++++|31|nested/deleted.txt\n>f+++++++++|30|nested/edited.txt\n\nNumber of files: 5 (reg: 3, dir: 2)\nNumber of created files: 4 (reg: 3, dir: 1)\nNumber of deleted files: 0\nNumber of regular files transferred: 3\nTotal file size: 85 bytes\nTotal transferred file size: 85 bytes\nLiteral data: 85 bytes\nNumber of 4 KiB logical blocks touched: 3\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.004 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 1,025\nTotal bytes received: 144\n\nsent 1,025 bytes  received 144 bytes  2,338.00 bytes/sec\ntotal size is 85  speedup is 0.07\n",
+    "stderr": "rsync: [sender] get_xattr_names: llistxattr(\"/Volumes/USBDRIVE/pbm-test/./._.state.json\",1024) failed: Operation not permitted (1)\nrsync: [sender] get_xattr_names: llistxattr(\"/Volumes/USBDRIVE/pbm-test/./._nested\",1024) failed: Operation not permitted (1)\nrsync: [sender] get_xattr_names: llistxattr(\"/Volumes/USBDRIVE/pbm-test/nested/._edited.txt\",1024) failed: Operation not permitted (1)\nrsync: [sender] get_xattr_names: llistxattr(\"/Volumes/USBDRIVE/pbm-test/nested/._deleted.txt\",1024) failed: Operation not permitted (1)\nrsync error: some files/attrs were not transferred (see previous errors) (code 23) at main.c(1416) [sender=3.5.2]\n"
+  }
+]

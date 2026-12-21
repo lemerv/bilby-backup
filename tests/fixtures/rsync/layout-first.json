@@ -1,0 +1,20 @@
+{
+  "label": "layout-first",
+  "command": [
+    "/usr/bin/rsync",
+    "-a",
+    "--extended-attributes",
+    "--whole-file",
+    "--backup",
+    "--delete",
+    "--backup-dir=/private/tmp/pbm-phase-11/layout/Destination/Removed/2026-11-15 19-30",
+    "--itemize-changes",
+    "--stats",
+    "--out-format=%i|%l|%n%L",
+    "/private/tmp/pbm-phase-11/layout/Source/",
+    "/private/tmp/pbm-phase-11/layout/Destination/Source/"
+  ],
+  "returncode": 0,
+  "stdout": ">f+++++++|128|._.\ncd+++++++|128|nested/\n>f+++++++|9|unchanged.txt\n>f+++++++|9|._unchanged.txt\n>f+++++++|128|._nested\n>f+++++++|9|nested/deleted.txt\n>f+++++++|3|nested/edited.txt\n>f+++++++|9|nested/._deleted.txt\n>f+++++++|3|nested/._edited.txt\nNumber of files: 10\nNumber of files transferred: 8\nTotal file size: 298 B\nTotal transferred file size: 298 B\nUnmatched data: 836 B\nMatched data: 0 B\nFile list size: 401 B\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.001 seconds\nTotal sent: 1631 B\nTotal received: 202 B\n\nsent 1631 bytes  received 202 bytes  447073 bytes/sec\ntotal size is 298  speedup is 0.16\n",
+  "stderr": ""
+}

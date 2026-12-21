@@ -1,0 +1,7 @@
+[1mBackup started: Sun Nov  8 03:16:02 AEDT 2026[0m
+**osxphotos version:** 0.78.0
+[33mWarning: export database is in a different directory than export destination[0m
+Exporting **IMG_0001.jpg** (AAAAAAAA-0000-0000-0000-000000000001.jpeg) ([36m1[0m/3)
+[1;32mProcessed:[0m **3** photos, exported: [1m3[0m, updated: 0, skipped: 0, missing: 0, error: 0
+[31mError[0m exporting photo: example
+`Backup finished: Sun Nov  8 03:20:41 AEDT 2026, exit code: 0`

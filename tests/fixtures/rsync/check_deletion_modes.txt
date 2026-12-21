@@ -1,0 +1,80 @@
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+
+root = Path('/private/tmp/pbm-phase-11')
+stamp = datetime.datetime.now().strftime('%Y-%m-%d %H-%M')
+files = {
+    '.state.json': '{"v":1}',
+    '.hidden/edited.json': 'old hidden',
+    '.hidden/deleted.json': 'gone hidden',
+    'nested/edited.txt': 'old visible',
+    'nested/deleted.txt': 'gone visible',
+    'unchanged.txt': 'keep me',
+    'gone-dir/nested/file.txt': 'gone directory',
+}
+edited = ['.state.json', '.hidden/edited.json', 'nested/edited.txt']
+deleted = ['.hidden/deleted.json', 'nested/deleted.txt', 'gone-dir/nested/file.txt']
+modes = ['--delete', '--delete-before', '--delete-during', '--delete-delay', '--delete-after']
+records = []
+
+def snapshot(path):
+    return {str(p.relative_to(path)): {'inode': p.stat().st_ino,
+            'size': p.stat().st_size, 'mtime': p.stat().st_mtime_ns,
+            'hash': hashlib.sha256(p.read_bytes()).hexdigest()}
+            for p in path.rglob('*') if p.is_file()}
+
+for mode in modes:
+    case = root / mode[2:]
+    source = case / 'Source'
+    mirror = case / 'Destination/Source'
+    removed = case / 'Destination/Removed' / stamp
+    source.mkdir(parents=True)
+    mirror.mkdir(parents=True)
+    for name, content in files.items():
+        for parent in (source, mirror):
+            p = parent / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content)
+            os.utime(p, (1700000000, 1700000000))
+    old = {name: (mirror / name).stat().st_ino for name in edited + deleted}
+    for name in edited:
+        p = source / name
+        p.write_text('new contents, longer than before')
+        os.utime(p, (1700000010, 1700000010))
+    for name in deleted:
+        (source / name).unlink()
+    (source / 'gone-dir/nested').rmdir()
+    (source / 'gone-dir').rmdir()
+    before_source = snapshot(source)
+    before_mirror = snapshot(mirror)
+    base = ['/usr/bin/rsync', '-a', '--whole-file', '--backup', mode,
+            '--backup-dir=' + str(removed), '--itemize-changes', '--stats',
+            '--out-format=%i|%l|%n%L']
+    case_record = {'mode': mode, 'runs': []}
+    for label, extra in [('dry', ['--dry-run', '--verbose']),
+                         ('real', ['--extended-attributes', '--verbose'])]:
+        command = base + extra + [str(source) + '/', str(mirror) + '/']
+        p = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        record = {'label': label, 'command': command, 'returncode': p.returncode,
+                  'stdout': p.stdout, 'stderr': p.stderr}
+        case_record['runs'].append(record)
+        assert snapshot(source) == before_source, 'Source changed by rsync'
+        if label == 'dry':
+            assert snapshot(mirror) == before_mirror, 'Dry run wrote mirror'
+            assert not removed.exists(), 'Dry run created Removed'
+    case_record['observed'] = {
+        'deleted_still_in_mirror': [name for name in deleted if (mirror / name).exists()],
+        'archived': {name: {'exists': (removed / name).exists(),
+                    'same_inode': (removed / name).exists() and (removed / name).stat().st_ino == old[name]}
+                     for name in edited + deleted},
+        'mirror_files': sorted(snapshot(mirror)),
+        'source_files': sorted(snapshot(source)),
+        'dry_and_source_unchanged': True,
+    }
+    records.append(case_record)
+    (root / 'deletion-modes.json').write_text(json.dumps(records, indent=2) + '\n')
+    print(json.dumps(case_record, indent=2), flush=True)

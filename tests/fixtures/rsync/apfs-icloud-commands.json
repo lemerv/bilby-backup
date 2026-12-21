@@ -1,0 +1,158 @@
+[
+  {
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Removed/2026-11-15 19-49",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/Volumes/USBDRIVE/pbm-test/icloud-source/",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/"
+    ],
+    "returncode": 0,
+    "stdout": ">f+++++++++|262144|.state.json\n>f+++++++++|262144|unchanged.bin\ncd+++++++++|96|nested/\n>f+++++++++|262144|nested/unchanged.bin\n\nNumber of files: 5 (reg: 3, dir: 2)\nNumber of created files: 4 (reg: 3, dir: 1)\nNumber of deleted files: 0\nNumber of regular files transferred: 3\nTotal file size: 786,432 bytes\nTotal transferred file size: 786,432 bytes\nLiteral data: 786,432 bytes\nNumber of 4 KiB logical blocks touched: 192\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.004 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 787,131\nTotal bytes received: 97\n\nsent 787,131 bytes  received 97 bytes  314,891.20 bytes/sec\ntotal size is 786,432  speedup is 1.00\n",
+    "stderr": "",
+    "seconds": 1.92990912499954
+  },
+  {
+    "command": [
+      "/usr/bin/brctl",
+      "evict",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source"
+    ],
+    "returncode": 0,
+    "stdout": "evicted content of '/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source'\n",
+    "stderr": "",
+    "seconds": 1.6084961250016931
+  },
+  {
+    "command": [
+      "/usr/bin/brctl",
+      "evict",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source"
+    ],
+    "returncode": 0,
+    "stdout": "evicted content of '/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source'\n",
+    "stderr": "",
+    "seconds": 0.1923428750014864
+  },
+  {
+    "command": [
+      "/usr/bin/brctl",
+      "evict",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source"
+    ],
+    "returncode": 0,
+    "stdout": "evicted content of '/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source'\n",
+    "stderr": "",
+    "seconds": 0.17741808299615514
+  },
+  {
+    "command": [
+      "/usr/bin/brctl",
+      "evict",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source"
+    ],
+    "returncode": 0,
+    "stdout": "evicted content of '/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source'\n",
+    "stderr": "",
+    "seconds": 0.43637312499049585
+  },
+  {
+    "command": [
+      "/usr/bin/brctl",
+      "evict",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source"
+    ],
+    "returncode": 0,
+    "stdout": "evicted content of '/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source'\n",
+    "stderr": "",
+    "seconds": 0.3440887080068933
+  },
+  {
+    "command": [
+      "/bin/ls",
+      "-lO",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/.state.json",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/unchanged.bin",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/nested/unchanged.bin"
+    ],
+    "returncode": 0,
+    "stdout": "-rw-r--r--@ 1 me  staff  hidden,compressed,dataless 262144 Nov 15 19:49 /Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/.state.json\n-rw-r--r--@ 1 me  staff  compressed,dataless        262144 Nov 15 19:49 /Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/nested/unchanged.bin\n-rw-r--r--@ 1 me  staff  compressed,dataless        262144 Nov 15 19:49 /Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/unchanged.bin\n",
+    "stderr": "",
+    "seconds": 0.015001082996604964
+  },
+  {
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Removed/2026-11-15 19-49",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/Volumes/USBDRIVE/pbm-test/icloud-source/",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/"
+    ],
+    "returncode": 0,
+    "stdout": ".d..t......|160|./\n.d..t......|96|nested/\n\nNumber of files: 5 (reg: 3, dir: 2)\nNumber of created files: 0\nNumber of deleted files: 0\nNumber of regular files transferred: 0\nTotal file size: 786,432 bytes\nTotal transferred file size: 0 bytes\nLiteral data: 0 bytes\nNumber of 4 KiB logical blocks touched: 0\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.002 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 338\nTotal bytes received: 30\n\nsent 338 bytes  received 30 bytes  736.00 bytes/sec\ntotal size is 786,432  speedup is 2,137.04\n",
+    "stderr": "",
+    "seconds": 0.10980933300743345
+  },
+  {
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Removed/2026-11-15 19-49",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/Volumes/USBDRIVE/pbm-test/icloud-source/",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/"
+    ],
+    "returncode": 0,
+    "stdout": ">f.st......|16|.state.json\n\nNumber of files: 5 (reg: 3, dir: 2)\nNumber of created files: 0\nNumber of deleted files: 0\nNumber of regular files transferred: 1\nTotal file size: 524,304 bytes\nTotal transferred file size: 16 bytes\nLiteral data: 16 bytes\nNumber of 4 KiB logical blocks touched: 1\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.002 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 398\nTotal bytes received: 43\n\nsent 398 bytes  received 43 bytes  176.40 bytes/sec\ntotal size is 524,304  speedup is 1,188.90\n",
+    "stderr": "",
+    "seconds": 2.128623916010838
+  },
+  {
+    "command": [
+      "/bin/ls",
+      "-lO",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/.state.json",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/unchanged.bin",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/nested/unchanged.bin"
+    ],
+    "returncode": 0,
+    "stdout": "-rw-r--r--@ 1 me  staff  hidden                  16 Nov 15 19:49 /Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/.state.json\n-rw-r--r--@ 1 me  staff  compressed,dataless 262144 Nov 15 19:49 /Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/nested/unchanged.bin\n-rw-r--r--@ 1 me  staff  compressed,dataless 262144 Nov 15 19:49 /Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/unchanged.bin\n",
+    "stderr": "",
+    "seconds": 0.024254250005469657
+  },
+  {
+    "command": [
+      "/usr/bin/xattr",
+      "-px",
+      "com.apple.metadata:kMDItemFinderComment",
+      "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/pbm-test/Source/.state.json"
+    ],
+    "returncode": 0,
+    "stdout": "62 70 6C 69 73 74 30 30 5B 50 42 4D 20 63 6F 6D \n6D 65 6E 74 08 00 00 00 00 00 00 01 01 00 00 00 \n00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 \n00 00 00 00 14 \n",
+    "stderr": "",
+    "seconds": 0.007612957997480407
+  }
+]

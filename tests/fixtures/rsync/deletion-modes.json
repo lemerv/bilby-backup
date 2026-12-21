@@ -1,0 +1,482 @@
+[
+  {
+    "mode": "--delete",
+    "runs": [
+      {
+        "label": "dry",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--dry-run",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete/Source/",
+          "/private/tmp/pbm-phase-11/delete/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 7 files\n>f.st....|32|.state.json\n>f.st....|32|.hidden/edited.json\n>f.st....|32|nested/edited.txt\nNumber of files: 7\nNumber of files transferred: 3\nTotal file size: 103 B\nTotal transferred file size: 96 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 270 B\nTotal sent: 308 B\nTotal received: 38 B\n\nsent 308 bytes  received 38 bytes  314545 bytes/sec\ntotal size is 103  speedup is 0.30\n",
+        "stderr": ""
+      },
+      {
+        "label": "real",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--extended-attributes",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete/Source/",
+          "/private/tmp/pbm-phase-11/delete/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 14 files\n>f+++++++|192|._.\n>f.st....|32|.state.json\n>f+++++++|32|._.state.json\n>f+++++++|7|._unchanged.txt\n>f+++++++|96|._.hidden\n>f.st....|32|.hidden/edited.json\n>f+++++++|32|.hidden/._edited.json\n>f+++++++|96|._nested\n>f.st....|32|nested/edited.txt\n>f+++++++|32|nested/._edited.txt\nNumber of files: 14\nNumber of files transferred: 10\nTotal file size: 590 B\nTotal transferred file size: 583 B\nUnmatched data: 1237 B\nMatched data: 0 B\nFile list size: 547 B\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.001 seconds\nTotal sent: 2264 B\nTotal received: 240 B\n\nsent 2264 bytes  received 240 bytes  410491 bytes/sec\ntotal size is 590  speedup is 0.24\n",
+        "stderr": ""
+      }
+    ],
+    "observed": {
+      "deleted_still_in_mirror": [
+        ".hidden/deleted.json",
+        "nested/deleted.txt",
+        "gone-dir/nested/file.txt"
+      ],
+      "archived": {
+        ".state.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/edited.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        "nested/edited.txt": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/deleted.json": {
+          "exists": false,
+          "same_inode": false
+        },
+        "nested/deleted.txt": {
+          "exists": false,
+          "same_inode": false
+        },
+        "gone-dir/nested/file.txt": {
+          "exists": false,
+          "same_inode": false
+        }
+      },
+      "mirror_files": [
+        ".hidden/deleted.json",
+        ".hidden/edited.json",
+        ".state.json",
+        "gone-dir/nested/file.txt",
+        "nested/deleted.txt",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "source_files": [
+        ".hidden/edited.json",
+        ".state.json",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "dry_and_source_unchanged": true
+    }
+  },
+  {
+    "mode": "--delete-before",
+    "runs": [
+      {
+        "label": "dry",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete-before",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete-before/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--dry-run",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete-before/Source/",
+          "/private/tmp/pbm-phase-11/delete-before/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 7 files\n>f.st....|32|.state.json\n>f.st....|32|.hidden/edited.json\n>f.st....|32|nested/edited.txt\nNumber of files: 7\nNumber of files transferred: 3\nTotal file size: 103 B\nTotal transferred file size: 96 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 270 B\nTotal sent: 315 B\nTotal received: 38 B\n\nsent 315 bytes  received 38 bytes  320909 bytes/sec\ntotal size is 103  speedup is 0.29\n",
+        "stderr": ""
+      },
+      {
+        "label": "real",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete-before",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete-before/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--extended-attributes",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete-before/Source/",
+          "/private/tmp/pbm-phase-11/delete-before/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 14 files\n>f+++++++|192|._.\n>f.st....|32|.state.json\n>f+++++++|32|._.state.json\n>f+++++++|7|._unchanged.txt\n>f+++++++|96|._.hidden\n>f.st....|32|.hidden/edited.json\n>f+++++++|32|.hidden/._edited.json\n>f+++++++|96|._nested\n>f.st....|32|nested/edited.txt\n>f+++++++|32|nested/._edited.txt\nNumber of files: 14\nNumber of files transferred: 10\nTotal file size: 590 B\nTotal transferred file size: 583 B\nUnmatched data: 1237 B\nMatched data: 0 B\nFile list size: 547 B\nTotal sent: 2271 B\nTotal received: 240 B\n\nsent 2271 bytes  received 240 bytes  411639 bytes/sec\ntotal size is 590  speedup is 0.23\n",
+        "stderr": ""
+      }
+    ],
+    "observed": {
+      "deleted_still_in_mirror": [
+        ".hidden/deleted.json",
+        "nested/deleted.txt",
+        "gone-dir/nested/file.txt"
+      ],
+      "archived": {
+        ".state.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/edited.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        "nested/edited.txt": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/deleted.json": {
+          "exists": false,
+          "same_inode": false
+        },
+        "nested/deleted.txt": {
+          "exists": false,
+          "same_inode": false
+        },
+        "gone-dir/nested/file.txt": {
+          "exists": false,
+          "same_inode": false
+        }
+      },
+      "mirror_files": [
+        ".hidden/deleted.json",
+        ".hidden/edited.json",
+        ".state.json",
+        "gone-dir/nested/file.txt",
+        "nested/deleted.txt",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "source_files": [
+        ".hidden/edited.json",
+        ".state.json",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "dry_and_source_unchanged": true
+    }
+  },
+  {
+    "mode": "--delete-during",
+    "runs": [
+      {
+        "label": "dry",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete-during",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete-during/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--dry-run",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete-during/Source/",
+          "/private/tmp/pbm-phase-11/delete-during/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 7 files\n>f.st....|32|.state.json\n>f.st....|32|.hidden/edited.json\n>f.st....|32|nested/edited.txt\nNumber of files: 7\nNumber of files transferred: 3\nTotal file size: 103 B\nTotal transferred file size: 96 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 270 B\nTotal sent: 315 B\nTotal received: 38 B\n\nsent 315 bytes  received 38 bytes  320909 bytes/sec\ntotal size is 103  speedup is 0.29\n",
+        "stderr": ""
+      },
+      {
+        "label": "real",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete-during",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete-during/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--extended-attributes",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete-during/Source/",
+          "/private/tmp/pbm-phase-11/delete-during/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 14 files\n>f+++++++|192|._.\n>f.st....|32|.state.json\n>f+++++++|32|._.state.json\n>f+++++++|7|._unchanged.txt\n>f+++++++|96|._.hidden\n>f.st....|32|.hidden/edited.json\n>f+++++++|32|.hidden/._edited.json\n>f+++++++|96|._nested\n>f.st....|32|nested/edited.txt\n>f+++++++|32|nested/._edited.txt\nNumber of files: 14\nNumber of files transferred: 10\nTotal file size: 590 B\nTotal transferred file size: 583 B\nUnmatched data: 1237 B\nMatched data: 0 B\nFile list size: 547 B\nTotal sent: 2271 B\nTotal received: 240 B\n\nsent 2271 bytes  received 240 bytes  411639 bytes/sec\ntotal size is 590  speedup is 0.23\n",
+        "stderr": ""
+      }
+    ],
+    "observed": {
+      "deleted_still_in_mirror": [
+        ".hidden/deleted.json",
+        "nested/deleted.txt",
+        "gone-dir/nested/file.txt"
+      ],
+      "archived": {
+        ".state.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/edited.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        "nested/edited.txt": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/deleted.json": {
+          "exists": false,
+          "same_inode": false
+        },
+        "nested/deleted.txt": {
+          "exists": false,
+          "same_inode": false
+        },
+        "gone-dir/nested/file.txt": {
+          "exists": false,
+          "same_inode": false
+        }
+      },
+      "mirror_files": [
+        ".hidden/deleted.json",
+        ".hidden/edited.json",
+        ".state.json",
+        "gone-dir/nested/file.txt",
+        "nested/deleted.txt",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "source_files": [
+        ".hidden/edited.json",
+        ".state.json",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "dry_and_source_unchanged": true
+    }
+  },
+  {
+    "mode": "--delete-delay",
+    "runs": [
+      {
+        "label": "dry",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete-delay",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete-delay/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--dry-run",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete-delay/Source/",
+          "/private/tmp/pbm-phase-11/delete-delay/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 7 files\n>f.st....|32|.state.json\n>f.st....|32|.hidden/edited.json\n>f.st....|32|nested/edited.txt\nNumber of files: 7\nNumber of files transferred: 3\nTotal file size: 103 B\nTotal transferred file size: 96 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 270 B\nTotal sent: 315 B\nTotal received: 38 B\n\nsent 315 bytes  received 38 bytes  320909 bytes/sec\ntotal size is 103  speedup is 0.29\n",
+        "stderr": ""
+      },
+      {
+        "label": "real",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete-delay",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete-delay/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--extended-attributes",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete-delay/Source/",
+          "/private/tmp/pbm-phase-11/delete-delay/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 14 files\n>f+++++++|192|._.\n>f.st....|32|.state.json\n>f+++++++|32|._.state.json\n>f+++++++|7|._unchanged.txt\n>f+++++++|96|._.hidden\n>f.st....|32|.hidden/edited.json\n>f+++++++|32|.hidden/._edited.json\n>f+++++++|96|._nested\n>f.st....|32|nested/edited.txt\n>f+++++++|32|nested/._edited.txt\nNumber of files: 14\nNumber of files transferred: 10\nTotal file size: 590 B\nTotal transferred file size: 583 B\nUnmatched data: 1237 B\nMatched data: 0 B\nFile list size: 547 B\nTotal sent: 2271 B\nTotal received: 240 B\n\nsent 2271 bytes  received 240 bytes  411639 bytes/sec\ntotal size is 590  speedup is 0.23\n",
+        "stderr": ""
+      }
+    ],
+    "observed": {
+      "deleted_still_in_mirror": [
+        ".hidden/deleted.json",
+        "nested/deleted.txt",
+        "gone-dir/nested/file.txt"
+      ],
+      "archived": {
+        ".state.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/edited.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        "nested/edited.txt": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/deleted.json": {
+          "exists": false,
+          "same_inode": false
+        },
+        "nested/deleted.txt": {
+          "exists": false,
+          "same_inode": false
+        },
+        "gone-dir/nested/file.txt": {
+          "exists": false,
+          "same_inode": false
+        }
+      },
+      "mirror_files": [
+        ".hidden/deleted.json",
+        ".hidden/edited.json",
+        ".state.json",
+        "gone-dir/nested/file.txt",
+        "nested/deleted.txt",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "source_files": [
+        ".hidden/edited.json",
+        ".state.json",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "dry_and_source_unchanged": true
+    }
+  },
+  {
+    "mode": "--delete-after",
+    "runs": [
+      {
+        "label": "dry",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete-after",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete-after/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--dry-run",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete-after/Source/",
+          "/private/tmp/pbm-phase-11/delete-after/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 7 files\n>f.st....|32|.state.json\n>f.st....|32|.hidden/edited.json\n>f.st....|32|nested/edited.txt\nNumber of files: 7\nNumber of files transferred: 3\nTotal file size: 103 B\nTotal transferred file size: 96 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 270 B\nTotal sent: 315 B\nTotal received: 38 B\n\nsent 315 bytes  received 38 bytes  3530000 bytes/sec\ntotal size is 103  speedup is 0.29\n",
+        "stderr": ""
+      },
+      {
+        "label": "real",
+        "command": [
+          "/usr/bin/rsync",
+          "-a",
+          "--whole-file",
+          "--backup",
+          "--delete-after",
+          "--backup-dir=/private/tmp/pbm-phase-11/delete-after/Destination/Removed/2026-11-15 19-13",
+          "--itemize-changes",
+          "--stats",
+          "--out-format=%i|%l|%n%L",
+          "--extended-attributes",
+          "--verbose",
+          "/private/tmp/pbm-phase-11/delete-after/Source/",
+          "/private/tmp/pbm-phase-11/delete-after/Destination/Source/"
+        ],
+        "returncode": 0,
+        "stdout": "Transfer starting: 14 files\n>f+++++++|192|._.\n>f.st....|32|.state.json\n>f+++++++|32|._.state.json\n>f+++++++|7|._unchanged.txt\n>f+++++++|96|._.hidden\n>f.st....|32|.hidden/edited.json\n>f+++++++|32|.hidden/._edited.json\n>f+++++++|96|._nested\n>f.st....|32|nested/edited.txt\n>f+++++++|32|nested/._edited.txt\nNumber of files: 14\nNumber of files transferred: 10\nTotal file size: 590 B\nTotal transferred file size: 583 B\nUnmatched data: 1237 B\nMatched data: 0 B\nFile list size: 547 B\nTotal sent: 2271 B\nTotal received: 240 B\n\nsent 2271 bytes  received 240 bytes  353661 bytes/sec\ntotal size is 590  speedup is 0.23\n",
+        "stderr": ""
+      }
+    ],
+    "observed": {
+      "deleted_still_in_mirror": [
+        ".hidden/deleted.json",
+        "nested/deleted.txt",
+        "gone-dir/nested/file.txt"
+      ],
+      "archived": {
+        ".state.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/edited.json": {
+          "exists": true,
+          "same_inode": true
+        },
+        "nested/edited.txt": {
+          "exists": true,
+          "same_inode": true
+        },
+        ".hidden/deleted.json": {
+          "exists": false,
+          "same_inode": false
+        },
+        "nested/deleted.txt": {
+          "exists": false,
+          "same_inode": false
+        },
+        "gone-dir/nested/file.txt": {
+          "exists": false,
+          "same_inode": false
+        }
+      },
+      "mirror_files": [
+        ".hidden/deleted.json",
+        ".hidden/edited.json",
+        ".state.json",
+        "gone-dir/nested/file.txt",
+        "nested/deleted.txt",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "source_files": [
+        ".hidden/edited.json",
+        ".state.json",
+        "nested/edited.txt",
+        "unchanged.txt"
+      ],
+      "dry_and_source_unchanged": true
+    }
+  }
+]

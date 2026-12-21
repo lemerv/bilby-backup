@@ -1,0 +1,13 @@
+Exporting IMG_0107.MOV (55555555-0000-4000-8000-00000000000A.mov) (41342/41353)
+Exported IMG_0107.MOV to /export/2026/11/15/2026-11-15_12-45-05_IMG_0107.MOV
+Writing XMP sidecar /export/2026/11/15/2026-11-15_12-45-05_IMG_0107.MOV.xmp
+Exported new file /export/2026/11/15/2026-11-15_12-45-05_IMG_0107.MOV
+Touched date on file /export/2026/11/15/2026-11-15_12-45-05_IMG_0107.MOV
+Touched date on file /export/2026/11/15/2026-11-15_12-45-05_IMG_0107.MOV.xmp
+Exporting IMG_0103.HEIC (66666666-0000-4000-8000-00000000000B.heic) (41321/41337)
+Writing XMP sidecar /export/2026/11/13/2026-11-13_06-26-12_IMG_0103.HEIC.xmp
+Touched date on file /export/2026/11/13/2026-11-13_06-26-12_IMG_0103.HEIC.xmp
+Exporting IMG_0104.JPG (33333333-0000-4000-8000-000000000008.jpeg) (9043/41331)
+Writing XMP sidecar /export/2013/01/01/2013-01-01_10-16-16_IMG_0104.JPG.xmp
+Error exporting photo (33333333-0000-4000-8000-000000000008: IMG_0104.JPG) as 2013-01-01_10-16-16_IMG_0104.JPG: [Errno 11] Resource deadlock avoided: '/export/2013/01/01/2013-01-01_10-16-16_IMG_0104.JPG.xmp'
+Processed: 3 photos, exported: 1, updated: 0, missing: 0, error: 1

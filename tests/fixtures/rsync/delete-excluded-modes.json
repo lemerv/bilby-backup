@@ -1,0 +1,386 @@
+[
+  {
+    "mode": "--delete",
+    "ownership": "archive",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-archive/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-archive/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-archive/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": "*deleting nested/gone.txt\n*deleting .hidden/gone.json\n*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n>f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 357 B\nTotal sent: 1493 B\nTotal received: 152 B\n\nsent 1493 bytes  received 152 bytes  269672 bytes/sec\ntotal size is 378  speedup is 0.23\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-archive/Destination/Removed/2026-11-15 19-17/nested/gone.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-archive/Destination/Removed/2026-11-15 19-17/.hidden/gone.json: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-archive/Destination/Removed/2026-11-15 19-17/./gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: ./gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-archive/Destination/Removed/2026-11-15 19-17/./gone-dir/child: File exists\nrsync(PID): error: ./gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-archive/Destination/Removed/2026-11-15 19-17/./gone-dir: File exists\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": true,
+      "nested/gone.txt": true,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".state.json",
+      "keep.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete",
+    "ownership": "no-owner-group",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-no-owner-group/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--no-owner",
+      "--no-group",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-no-owner-group/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-no-owner-group/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": "*deleting nested/gone.txt\n*deleting .hidden/gone.json\n*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n>f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 261 B\nTotal sent: 1397 B\nTotal received: 152 B\n\nsent 1397 bytes  received 152 bytes  303725 bytes/sec\ntotal size is 378  speedup is 0.24\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-no-owner-group/Destination/Removed/2026-11-15 19-17/nested/gone.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-no-owner-group/Destination/Removed/2026-11-15 19-17/.hidden/gone.json: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: ./gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir/child: File exists\nrsync(PID): error: ./gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir: File exists\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": true,
+      "nested/gone.txt": true,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".state.json",
+      "keep.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete-before",
+    "ownership": "archive",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete-before",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-archive/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-archive/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-archive/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": "*deleting nested/gone.txt\n*deleting .hidden/gone.json\n*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n>f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 357 B\nTotal sent: 1493 B\nTotal received: 152 B\n\nsent 1493 bytes  received 152 bytes  269672 bytes/sec\ntotal size is 378  speedup is 0.23\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-archive/Destination/Removed/2026-11-15 19-17/nested/gone.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-archive/Destination/Removed/2026-11-15 19-17/.hidden/gone.json: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-archive/Destination/Removed/2026-11-15 19-17/./gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: ./gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-archive/Destination/Removed/2026-11-15 19-17/./gone-dir/child: File exists\nrsync(PID): error: ./gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-archive/Destination/Removed/2026-11-15 19-17/./gone-dir: File exists\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": true,
+      "nested/gone.txt": true,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".state.json",
+      "keep.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete-before",
+    "ownership": "no-owner-group",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete-before",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-no-owner-group/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--no-owner",
+      "--no-group",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-no-owner-group/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-no-owner-group/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": "*deleting nested/gone.txt\n*deleting .hidden/gone.json\n*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n>f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 261 B\nTotal sent: 1397 B\nTotal received: 152 B\n\nsent 1397 bytes  received 152 bytes  303725 bytes/sec\ntotal size is 378  speedup is 0.24\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-no-owner-group/Destination/Removed/2026-11-15 19-17/nested/gone.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-no-owner-group/Destination/Removed/2026-11-15 19-17/.hidden/gone.json: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: ./gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir/child: File exists\nrsync(PID): error: ./gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-before-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir: File exists\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": true,
+      "nested/gone.txt": true,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".state.json",
+      "keep.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete-during",
+    "ownership": "archive",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete-during",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-archive/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-archive/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-archive/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": "*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n>f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 357 B\nTotal sent: 1493 B\nTotal received: 152 B\n\nsent 1493 bytes  received 152 bytes  269672 bytes/sec\ntotal size is 378  speedup is 0.23\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-archive/Destination/Removed/2026-11-15 19-17/gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-archive/Destination/Removed/2026-11-15 19-17/gone-dir/child: File exists\nrsync(PID): error: gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-archive/Destination/Removed/2026-11-15 19-17/gone-dir: File exists\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": false,
+      "nested/gone.txt": false,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".hidden/gone.json",
+      ".state.json",
+      "keep.txt",
+      "nested/gone.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete-during",
+    "ownership": "no-owner-group",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete-during",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-no-owner-group/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--no-owner",
+      "--no-group",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-no-owner-group/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-no-owner-group/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": "*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n>f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 261 B\nTotal sent: 1397 B\nTotal received: 152 B\n\nsent 1397 bytes  received 152 bytes  303725 bytes/sec\ntotal size is 378  speedup is 0.24\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-no-owner-group/Destination/Removed/2026-11-15 19-17/gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-no-owner-group/Destination/Removed/2026-11-15 19-17/gone-dir/child: File exists\nrsync(PID): error: gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-during-no-owner-group/Destination/Removed/2026-11-15 19-17/gone-dir: File exists\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": false,
+      "nested/gone.txt": false,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".hidden/gone.json",
+      ".state.json",
+      "keep.txt",
+      "nested/gone.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete-delay",
+    "ownership": "archive",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete-delay",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-archive/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-archive/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-archive/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": ">f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 357 B\nTotal sent: 1493 B\nTotal received: 152 B\n\nsent 1493 bytes  received 152 bytes  322549 bytes/sec\ntotal size is 378  speedup is 0.23\n*deleting nested/gone.txt\n*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n*deleting .hidden/gone.json\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-archive/Destination/Removed/2026-11-15 19-17/nested/gone.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-archive/Destination/Removed/2026-11-15 19-17/gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-archive/Destination/Removed/2026-11-15 19-17/gone-dir/child: File exists\nrsync(PID): error: gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-archive/Destination/Removed/2026-11-15 19-17/gone-dir: File exists\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-archive/Destination/Removed/2026-11-15 19-17/.hidden/gone.json: fchownat: Operation not permitted\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": true,
+      "nested/gone.txt": true,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".state.json",
+      "keep.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete-delay",
+    "ownership": "no-owner-group",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete-delay",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-no-owner-group/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--no-owner",
+      "--no-group",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-no-owner-group/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-no-owner-group/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": ">f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 261 B\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.000 seconds\nTotal sent: 1397 B\nTotal received: 152 B\n\nsent 1397 bytes  received 152 bytes  377804 bytes/sec\ntotal size is 378  speedup is 0.24\n*deleting nested/gone.txt\n*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n*deleting .hidden/gone.json\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-no-owner-group/Destination/Removed/2026-11-15 19-17/nested/gone.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-no-owner-group/Destination/Removed/2026-11-15 19-17/gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-no-owner-group/Destination/Removed/2026-11-15 19-17/gone-dir/child: File exists\nrsync(PID): error: gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-no-owner-group/Destination/Removed/2026-11-15 19-17/gone-dir: File exists\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-delay-no-owner-group/Destination/Removed/2026-11-15 19-17/.hidden/gone.json: fchownat: Operation not permitted\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": true,
+      "nested/gone.txt": true,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".state.json",
+      "keep.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete-after",
+    "ownership": "archive",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete-after",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-archive/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-archive/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-archive/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": ">f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 357 B\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.001 seconds\nTotal sent: 1493 B\nTotal received: 152 B\n\nsent 1493 bytes  received 152 bytes  322549 bytes/sec\ntotal size is 378  speedup is 0.23\n*deleting nested/gone.txt\n*deleting .hidden/gone.json\n*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-archive/Destination/Removed/2026-11-15 19-17/nested/gone.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-archive/Destination/Removed/2026-11-15 19-17/.hidden/gone.json: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-archive/Destination/Removed/2026-11-15 19-17/./gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: ./gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-archive/Destination/Removed/2026-11-15 19-17/./gone-dir/child: File exists\nrsync(PID): error: ./gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-archive/Destination/Removed/2026-11-15 19-17/./gone-dir: File exists\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": true,
+      "nested/gone.txt": true,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".state.json",
+      "keep.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  },
+  {
+    "mode": "--delete-after",
+    "ownership": "no-owner-group",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--extended-attributes",
+      "--whole-file",
+      "--backup",
+      "--delete-after",
+      "--delete-excluded",
+      "--backup-dir=/private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-no-owner-group/Destination/Removed/2026-11-15 19-17",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--no-owner",
+      "--no-group",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-no-owner-group/Source/",
+      "/private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-no-owner-group/Destination/Source/"
+    ],
+    "returncode": 23,
+    "stdout": ">f+++++++|192|._.\n>f.st....|25|.state.json\n>f+++++++|25|._.state.json\n>f+++++++|4|._keep.txt\n>f+++++++|64|._.hidden\n>f+++++++|64|._nested\nNumber of files: 10\nNumber of files transferred: 6\nTotal file size: 378 B\nTotal transferred file size: 374 B\nUnmatched data: 840 B\nMatched data: 0 B\nFile list size: 261 B\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.000 seconds\nTotal sent: 1397 B\nTotal received: 152 B\n\nsent 1397 bytes  received 152 bytes  499677 bytes/sec\ntotal size is 378  speedup is 0.24\n*deleting nested/gone.txt\n*deleting .hidden/gone.json\n*deleting gone-dir/child/file.txt\n*deleting gone-dir/child/\n*deleting gone-dir/\n",
+    "stderr": "rsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-no-owner-group/Destination/Removed/2026-11-15 19-17/nested/gone.txt: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-no-owner-group/Destination/Removed/2026-11-15 19-17/.hidden/gone.json: fchownat: Operation not permitted\nrsync(PID): error: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir/child/file.txt: fchownat: Operation not permitted\nrsync(PID): error: ./gone-dir/child: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir/child: File exists\nrsync(PID): error: ./gone-dir: backup_to_dir: /private/tmp/pbm-phase-11/delete-excluded-modes/delete-after-no-owner-group/Destination/Removed/2026-11-15 19-17/./gone-dir: File exists\n",
+    "source_unchanged": true,
+    "archived": {
+      ".state.json": true,
+      ".hidden/gone.json": true,
+      "nested/gone.txt": true,
+      "gone-dir/child/file.txt": true
+    },
+    "mirror_files": [
+      ".state.json",
+      "keep.txt"
+    ],
+    "mirror_directories": [
+      ".hidden",
+      "nested"
+    ]
+  }
+]

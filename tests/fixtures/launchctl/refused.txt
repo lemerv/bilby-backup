@@ -1,0 +1,87 @@
+gui/501/local.photos-backup.job = {
+	active count = 0
+	path = (submitted by smd.52671)
+	type = Submitted
+	managed_by = com.apple.xpc.ServiceManagement
+	state = not running
+
+	program identifier = Contents/MacOS/Photos Backup (mode: 2)
+	parent bundle identifier = local.photos-backup
+	parent bundle version = 0.1.0
+	BTM uuid = EEEEEEEE-0000-4000-8000-000000000005
+	arguments = {
+		Photos Backup
+		--backup
+		/usr/bin/lockf
+		-k
+		-t
+		0
+		/Users/me/.local/share/osxphotos/backup.lock
+		/bin/bash
+		/Users/me/Applications/Photos Backup.app/Contents/Resources/osxphotos-backup.sh
+	}
+
+	stdout path = /Users/me/Library/Logs/osxphotos-backup/launchd.stdout.log
+	stderr path = /Users/me/Library/Logs/osxphotos-backup/launchd.stderr.log
+	inherited environment = {
+		SSH_AUTH_SOCK => /var/run/com.apple.launchd.T90NOZ5YgP/Listeners
+	}
+
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		OSLogRateLimit => 64
+		XPC_SERVICE_NAME => local.photos-backup.job
+	}
+
+	LWCR = {
+		"reqs" => {
+			"cdhash" => {
+				"$in" => [
+					0 = 				]
+			}
+		}
+		"vers" => 1
+		"comp" => 1
+		"ccat" => 0
+	}
+
+	domain = gui/501 [100019]
+	asid = 100019
+	minimum runtime = 10
+	exit timeout = 5
+	runs = 17
+	last exit reason = OS_REASON_CODESIGNING
+
+	resource coalition = {
+		ID = 3074
+		type = resource
+		state = active
+		active count = 1
+		name = local.photos-backup.job
+	}
+
+	jetsam coalition = {
+		ID = 3075
+		type = jetsam
+		state = active
+		active count = 1
+		name = local.photos-backup.job
+	}
+
+	spawn type = daemon (3)
+	jetsam priority = 40
+	jetsam memory limit (active) = (unlimited)
+	jetsam memory limit (inactive) = (unlimited)
+	jetsamproperties category = daemon
+	submitted job. ignore execute allowed
+	jetsam thread limit = 32
+	cpumon = default
+	run interval = 900 seconds
+	job state = spawn failed
+	sanitizer flags = 0x0
+
+	properties = partial import | resolve program | needs LWCR update | has LWCR
+}

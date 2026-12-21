@@ -1,0 +1,76 @@
+gui/501/local.photos-backup.job = {
+	active count = 0
+	path = /Users/me/Library/LaunchAgents/local.photos-backup.job.plist
+	type = LaunchAgent
+	state = not running
+
+	program = /usr/bin/lockf
+	arguments = {
+		/usr/bin/lockf
+		-k
+		-t
+		0
+		/Users/me/.local/share/osxphotos/backup.lock
+		/bin/bash
+		/Users/me/.local/bin/osxphotos-backup.sh
+	}
+
+	stdout path = /Users/me/Library/Logs/osxphotos-backup/launchd.stdout.log
+	stderr path = /Users/me/Library/Logs/osxphotos-backup/launchd.stderr.log
+	inherited environment = {
+		SSH_AUTH_SOCK => /var/run/com.apple.launchd.Av2hVZxgTi/Listeners
+	}
+
+	default environment = {
+		PATH => /usr/bin:/bin:/usr/sbin:/sbin
+	}
+
+	environment = {
+		OSLogRateLimit => 64
+		XPC_SERVICE_NAME => local.photos-backup.job
+	}
+
+	domain = gui/501 [100021]
+	asid = 100021
+	minimum runtime = 10
+	exit timeout = 5
+	runs = 1
+	forks = 1
+	execs = 1
+	initialized = 1
+	trampolined = 1
+	started suspended = 0
+	proxy started suspended = 0
+	checked allocations = 0 (queried = 1)
+	checked allocations reason = no host
+	checked allocations flags = 0x0
+	last exit code = 0
+
+	resource coalition = {
+		ID = 18278
+		type = resource
+		state = inactive
+		active count = 1
+		name = local.photos-backup.job
+	}
+
+	jetsam coalition = {
+		ID = 18279
+		type = jetsam
+		state = inactive
+		active count = 1
+		name = local.photos-backup.job
+	}
+
+	spawn type = daemon (3)
+	jetsam priority = 40
+	jetsam memory limit (active) = (unlimited)
+	jetsam memory limit (inactive) = (unlimited)
+	jetsamproperties category = daemon
+	jetsam thread limit = 32
+	cpumon = default
+	job state = uninitialized
+	sanitizer flags = 0x0
+
+	properties = inferred program
+}

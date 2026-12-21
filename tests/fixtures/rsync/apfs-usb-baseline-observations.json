@@ -1,0 +1,18 @@
+{
+  "volume_name": "USBDRIVE",
+  "filesystem": "apfs",
+  "source_files": [
+    ".state.json",
+    "nested/deleted.txt",
+    "nested/edited.txt"
+  ],
+  "physical_appledouble": [],
+  "metadata_verified": [
+    "com.apple.metadata:kMDItemFinderComment"
+  ],
+  "finder_tags_required": false,
+  "archived": {
+    ".state.json": true,
+    "nested/deleted.txt": true
+  }
+}

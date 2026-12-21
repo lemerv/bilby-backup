@@ -1,0 +1,65 @@
+[
+  {
+    "label": "delete-excluded-protect-skip",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--delete",
+      "--backup",
+      "--backup-dir=/private/tmp/pbm-phase-11/minimal/Destination/Removed/run",
+      "--dry-run",
+      "--itemize-changes",
+      "--out-format=%i|%l|%n%L",
+      "--verbose",
+      "--delete-excluded",
+      "--filter=P .DS_Store",
+      "--exclude=.DS_Store",
+      "/private/tmp/pbm-phase-11/minimal/Source/",
+      "/private/tmp/pbm-phase-11/minimal/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": "Transfer starting: 2 files\n*deleting deleted.txt\n*deleting .deleted.json\n*deleting .DS_Store\n>f..t....|7|.state.json\n\nsent 109 bytes  received 26 bytes  122727 bytes/sec\ntotal size is 7  speedup is 0.05\n",
+    "stderr": ""
+  },
+  {
+    "label": "delete-excluded-ordinary-skip",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--delete",
+      "--backup",
+      "--backup-dir=/private/tmp/pbm-phase-11/minimal/Destination/Removed/run",
+      "--dry-run",
+      "--itemize-changes",
+      "--out-format=%i|%l|%n%L",
+      "--verbose",
+      "--delete-excluded",
+      "--exclude=.DS_Store",
+      "/private/tmp/pbm-phase-11/minimal/Source/",
+      "/private/tmp/pbm-phase-11/minimal/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": "Transfer starting: 2 files\n*deleting deleted.txt\n*deleting .deleted.json\n*deleting .DS_Store\n>f..t....|7|.state.json\n\nsent 109 bytes  received 26 bytes  122727 bytes/sec\ntotal size is 7  speedup is 0.05\n",
+    "stderr": ""
+  },
+  {
+    "label": "receiver-include",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--delete",
+      "--backup",
+      "--backup-dir=/private/tmp/pbm-phase-11/minimal/Destination/Removed/run",
+      "--dry-run",
+      "--itemize-changes",
+      "--out-format=%i|%l|%n%L",
+      "--verbose",
+      "--filter=+ *",
+      "/private/tmp/pbm-phase-11/minimal/Source/",
+      "/private/tmp/pbm-phase-11/minimal/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": "Transfer starting: 3 files\n>f.s.....|18|.DS_Store\n>f..t....|7|.state.json\n\nsent 156 bytes  received 32 bytes  170909 bytes/sec\ntotal size is 25  speedup is 0.13\n",
+    "stderr": ""
+  }
+]

@@ -1,0 +1,91 @@
+[
+  {
+    "label": "first",
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--filter=-x com.apple.metadata:_kMDItemUserTags",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/private/tmp/pbm-phase-11/usb/Destination/Removed/2026-11-15 19-47",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/Volumes/USBDRIVE/pbm-test/",
+      "/private/tmp/pbm-phase-11/usb/Destination/pbm-test/"
+    ],
+    "returncode": 0,
+    "stdout": ".d.....g...|128|./\n>f+++++++++|24|.state.json\ncd+++++++++|128|nested/\n>f+++++++++|31|nested/deleted.txt\n>f+++++++++|30|nested/edited.txt\n\nNumber of files: 5 (reg: 3, dir: 2)\nNumber of created files: 4 (reg: 3, dir: 1)\nNumber of deleted files: 0\nNumber of regular files transferred: 3\nTotal file size: 85 bytes\nTotal transferred file size: 85 bytes\nLiteral data: 85 bytes\nNumber of 4 KiB logical blocks touched: 3\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.006 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 748\nTotal bytes received: 96\n\nsent 748 bytes  received 96 bytes  1,688.00 bytes/sec\ntotal size is 85  speedup is 0.10\n",
+    "stderr": ""
+  },
+  {
+    "label": "no-change",
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--filter=-x com.apple.metadata:_kMDItemUserTags",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/private/tmp/pbm-phase-11/usb/Destination/Removed/2026-11-15 19-47",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/Volumes/USBDRIVE/pbm-test/",
+      "/private/tmp/pbm-phase-11/usb/Destination/pbm-test/"
+    ],
+    "returncode": 0,
+    "stdout": "\nNumber of files: 5 (reg: 3, dir: 2)\nNumber of created files: 0\nNumber of deleted files: 0\nNumber of regular files transferred: 0\nTotal file size: 85 bytes\nTotal transferred file size: 0 bytes\nLiteral data: 0 bytes\nNumber of 4 KiB logical blocks touched: 0\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.004 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 305\nTotal bytes received: 20\n\nsent 305 bytes  received 20 bytes  650.00 bytes/sec\ntotal size is 85  speedup is 0.26\n",
+    "stderr": ""
+  },
+  {
+    "label": "dry",
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--filter=-x com.apple.metadata:_kMDItemUserTags",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/private/tmp/pbm-phase-11/usb/Destination/Removed/2026-11-15 19-47",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "--dry-run",
+      "/Volumes/USBDRIVE/pbm-test/",
+      "/private/tmp/pbm-phase-11/usb/Destination/pbm-test/"
+    ],
+    "returncode": 0,
+    "stdout": ">f.st......|20|.state.json\n*deleting  |0|nested/deleted.txt\n.d..t......|96|nested/\n\nNumber of files: 4 (reg: 2, dir: 2)\nNumber of created files: 0\nNumber of deleted files: 1 (reg: 1)\nNumber of regular files transferred: 1\nTotal file size: 50 bytes\nTotal transferred file size: 20 bytes\nLiteral data: 0 bytes\nNumber of 4 KiB logical blocks touched: 0\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.009 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 302\nTotal bytes received: 52\n\nsent 302 bytes  received 52 bytes  708.00 bytes/sec\ntotal size is 50  speedup is 0.14 (DRY RUN)\n",
+    "stderr": ""
+  },
+  {
+    "label": "update",
+    "command": [
+      "/opt/homebrew/bin/rsync",
+      "-a",
+      "--acls",
+      "--xattrs",
+      "--filter=-x com.apple.metadata:_kMDItemUserTags",
+      "--whole-file",
+      "--backup",
+      "--delete",
+      "--backup-dir=/private/tmp/pbm-phase-11/usb/Destination/Removed/2026-11-15 19-47",
+      "--itemize-changes",
+      "--stats",
+      "--out-format=%i|%l|%n%L",
+      "/Volumes/USBDRIVE/pbm-test/",
+      "/private/tmp/pbm-phase-11/usb/Destination/pbm-test/"
+    ],
+    "returncode": 23,
+    "stdout": ">f.st......|20|.state.json\n.d..t......|96|nested/\n\nNumber of files: 4 (reg: 2, dir: 2)\nNumber of created files: 0\nNumber of deleted files: 0\nNumber of regular files transferred: 1\nTotal file size: 50 bytes\nTotal transferred file size: 20 bytes\nLiteral data: 20 bytes\nNumber of 4 KiB logical blocks touched: 1\nMatched data: 0 bytes\nFile list size: 0\nFile list generation time: 0.003 seconds\nFile list transfer time: 0.000 seconds\nTotal bytes sent: 366\nTotal bytes received: 50\n\nsent 366 bytes  received 50 bytes  832.00 bytes/sec\ntotal size is 50  speedup is 0.12\n",
+    "stderr": "rsync: [generator] delete_file: make_backup(nested/deleted.txt) failed: File exists (17)\nrsync error: some files/attrs were not transferred (see previous errors) (code 23) at main.c(1416) [sender=3.5.2]\n"
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "label": "hidden-dry-verbose",
+  "command": [
+    "/usr/bin/rsync",
+    "-a",
+    "--whole-file",
+    "--backup",
+    "--delete",
+    "--backup-dir=/private/tmp/pbm-phase-11/hidden/Destination/Removed/2026-11-15 19-10",
+    "--itemize-changes",
+    "--stats",
+    "--out-format=%i|%l|%n%L",
+    "--dry-run",
+    "--verbose",
+    "/private/tmp/pbm-phase-11/hidden/Source/",
+    "/private/tmp/pbm-phase-11/hidden/Destination/Source/"
+  ],
+  "returncode": 0,
+  "stdout": "Transfer starting: 7 files\n>f.st....|23|.state.json\n>f.st....|23|.hidden/edited.json\n>f.st....|23|nested/edited.txt\nNumber of files: 7\nNumber of files transferred: 3\nTotal file size: 78 B\nTotal transferred file size: 69 B\nUnmatched data: 0 B\nMatched data: 0 B\nFile list size: 270 B\nTotal sent: 308 B\nTotal received: 38 B\n\nsent 308 bytes  received 38 bytes  3460000 bytes/sec\ntotal size is 78  speedup is 0.23\n",
+  "stderr": ""
+}

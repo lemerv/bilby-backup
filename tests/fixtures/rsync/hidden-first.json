@@ -1,0 +1,20 @@
+{
+  "label": "hidden-first",
+  "command": [
+    "/usr/bin/rsync",
+    "-a",
+    "--whole-file",
+    "--backup",
+    "--delete",
+    "--backup-dir=/private/tmp/pbm-phase-11/hidden/Destination/Removed/2026-11-15 19-10",
+    "--itemize-changes",
+    "--stats",
+    "--out-format=%i|%l|%n%L",
+    "--extended-attributes",
+    "/private/tmp/pbm-phase-11/hidden/Source/",
+    "/private/tmp/pbm-phase-11/hidden/Destination/Source/"
+  ],
+  "returncode": 0,
+  "stdout": ">f+++++++|192|._.\ncd+++++++|128|.hidden/\n>f+++++++|13|.state.json\ncd+++++++|128|nested/\n>f+++++++|9|unchanged.txt\n>f+++++++|13|._.state.json\n>f+++++++|9|._unchanged.txt\n>f+++++++|128|._.hidden\n>f+++++++|16|.hidden/deleted.json\n>f+++++++|10|.hidden/edited.json\n>f+++++++|16|.hidden/._deleted.json\n>f+++++++|10|.hidden/._edited.json\n>f+++++++|128|._nested\n>f+++++++|9|nested/deleted.txt\n>f+++++++|3|nested/edited.txt\n>f+++++++|9|nested/._deleted.txt\n>f+++++++|3|nested/._edited.txt\nNumber of files: 18\nNumber of files transferred: 15\nTotal file size: 568 B\nTotal transferred file size: 568 B\nUnmatched data: 2589 B\nMatched data: 0 B\nFile list size: 731 B\nFile list generation time: 0.001 seconds\nFile list transfer time: 0.001 seconds\nTotal sent: 4042 B\nTotal received: 362 B\n\nsent 4042 bytes  received 362 bytes  721967 bytes/sec\ntotal size is 568  speedup is 0.13\n",
+  "stderr": ""
+}

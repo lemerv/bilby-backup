@@ -1,0 +1,9 @@
+Backup started: Sun Nov  8 03:16:02 AEDT 2026
+Backup: main iCloud Drive
+Settings: skip_shared_albums=yes, missing_is_failure=yes, frequency=daily, weekday=sun, start_hour=2, raw_pairs=both, live_videos=yes, bursts=all, edited=both, xmp_sidecar=yes, album_keywords=yes, person_keywords=yes, cleanup=no, albums=0, paused_until=resume, destination=/Example/Photos
+osxphotos version: 0.78.0
+Exporting 3 photos to /Example/Photos
+Exporting IMG_0001.jpg (U1.jpeg) (1/3)
+Exported IMG_0001.jpg to /Example/Photos/IMG_0001.jpg
+Exporting IMG_0002.jpg (U2.jpeg) (2/3)
+Backup stopped: Sun Nov  8 03:17:02 AEDT 2026

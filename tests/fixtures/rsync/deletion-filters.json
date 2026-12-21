@@ -1,0 +1,83 @@
+[
+  {
+    "label": "suffix-nonempty-diagnostic",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--delete",
+      "--backup",
+      "--backup-dir=/private/tmp/pbm-phase-11/minimal/Destination/Removed/run",
+      "--dry-run",
+      "--itemize-changes",
+      "--out-format=%i|%l|%n%L",
+      "--verbose",
+      "--suffix=.old",
+      "/private/tmp/pbm-phase-11/minimal/Source/",
+      "/private/tmp/pbm-phase-11/minimal/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": "Transfer starting: 2 files\n*deleting deleted.txt\n*deleting .deleted.json\n>f..t....|7|.state.json\n\nsent 109 bytes  received 26 bytes  122727 bytes/sec\ntotal size is 7  speedup is 0.05\n",
+    "stderr": ""
+  },
+  {
+    "label": "delete-excluded",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--delete",
+      "--backup",
+      "--backup-dir=/private/tmp/pbm-phase-11/minimal/Destination/Removed/run",
+      "--dry-run",
+      "--itemize-changes",
+      "--out-format=%i|%l|%n%L",
+      "--verbose",
+      "--delete-excluded",
+      "/private/tmp/pbm-phase-11/minimal/Source/",
+      "/private/tmp/pbm-phase-11/minimal/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": "Transfer starting: 2 files\n*deleting deleted.txt\n*deleting .deleted.json\n>f..t....|7|.state.json\n\nsent 109 bytes  received 26 bytes  122727 bytes/sec\ntotal size is 7  speedup is 0.05\n",
+    "stderr": ""
+  },
+  {
+    "label": "receiver-risk-filter",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--delete",
+      "--backup",
+      "--backup-dir=/private/tmp/pbm-phase-11/minimal/Destination/Removed/run",
+      "--dry-run",
+      "--itemize-changes",
+      "--out-format=%i|%l|%n%L",
+      "--verbose",
+      "--filter=R *",
+      "/private/tmp/pbm-phase-11/minimal/Source/",
+      "/private/tmp/pbm-phase-11/minimal/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": "Transfer starting: 2 files\n>f..t....|7|.state.json\n\nsent 116 bytes  received 26 bytes  129090 bytes/sec\ntotal size is 7  speedup is 0.05\n",
+    "stderr": ""
+  },
+  {
+    "label": "sender-only-skip-and-risk",
+    "command": [
+      "/usr/bin/rsync",
+      "-a",
+      "--delete",
+      "--backup",
+      "--backup-dir=/private/tmp/pbm-phase-11/minimal/Destination/Removed/run",
+      "--dry-run",
+      "--itemize-changes",
+      "--out-format=%i|%l|%n%L",
+      "--verbose",
+      "--filter=H .DS_Store",
+      "--filter=R *",
+      "/private/tmp/pbm-phase-11/minimal/Source/",
+      "/private/tmp/pbm-phase-11/minimal/Destination/Source/"
+    ],
+    "returncode": 0,
+    "stdout": "Transfer starting: 2 files\n>f..t....|7|.state.json\n\nsent 116 bytes  received 26 bytes  129090 bytes/sec\ntotal size is 7  speedup is 0.05\n",
+    "stderr": ""
+  }
+]

@@ -1,0 +1,72 @@
+{
+  "archived": {
+    ".state.json": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    },
+    ".hidden/edited.json": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    },
+    "nested/edited.txt": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    },
+    ".hidden/deleted.json": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    },
+    "nested/deleted.txt": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    },
+    "gone-dir/nested/file.txt": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    },
+    "name with spaces.txt": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    },
+    "line\nbreak.txt": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    },
+    "a|b.txt": {
+      "exists": true,
+      "same_inode": true,
+      "same_content": true
+    }
+  },
+  "mirror_files": [
+    ".hidden/edited.json",
+    ".state.json",
+    "nested/edited.txt",
+    "unchanged.txt"
+  ],
+  "source_user_files": [
+    ".hidden/edited.json",
+    ".state.json",
+    "nested/edited.txt",
+    "unchanged.txt"
+  ],
+  "dry_deletion_lines": [
+    "*deleting  |0|gone-dir/nested/file.txt",
+    "*deleting  |0|gone-dir/nested/",
+    "*deleting  |0|gone-dir/",
+    "*deleting  |0|name with spaces.txt",
+    "*deleting  |0|line\\#012break.txt",
+    "*deleting  |0|a|b.txt",
+    "*deleting  |0|.hidden/deleted.json",
+    "*deleting  |0|nested/deleted.txt"
+  ],
+  "skip_names_absent_from_mirror": true
+}

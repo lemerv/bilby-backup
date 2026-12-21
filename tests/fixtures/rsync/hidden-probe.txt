@@ -1,0 +1,81 @@
+import datetime
+import json
+import os
+from pathlib import Path
+import plistlib
+import subprocess
+
+root = Path('/private/tmp/pbm-phase-11')
+source = root / 'hidden/Source'
+destination = root / 'hidden/Destination'
+mirror = destination / source.name
+stamp = datetime.datetime.now().strftime('%Y-%m-%d %H-%M')
+removed = destination / 'Removed' / stamp
+source.mkdir(parents=True)
+mirror.mkdir(parents=True)
+files = {
+    '.state.json': '{"version":1}',
+    '.hidden/edited.json': '{"edit":1}',
+    '.hidden/deleted.json': '{"deleted":true}',
+    'unchanged.txt': 'unchanged',
+    'nested/edited.txt': 'old',
+    'nested/deleted.txt': 'delete me',
+}
+attrs = {
+    'com.apple.metadata:_kMDItemUserTags': plistlib.dumps(['PBM Test\n6']),
+    'com.apple.metadata:kMDItemFinderComment': plistlib.dumps('PBM throwaway comment'),
+}
+for name, content in files.items():
+    path = source / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+    if name in ('.state.json', 'unchanged.txt'):
+        for key, value in attrs.items():
+            subprocess.run(['/usr/bin/xattr', '-wx', key, value.hex(), str(path)], check=True, timeout=30)
+    os.utime(path, (1700000000, 1700000000))
+
+base = ['/usr/bin/rsync', '-a', '--whole-file', '--backup', '--delete',
+        '--backup-dir=' + str(removed), '--itemize-changes', '--stats',
+        '--out-format=%i|%l|%n%L']
+
+def run(label, extra):
+    command = base + extra + [str(source) + '/', str(mirror) + '/']
+    result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    record = dict(label=label, command=command, returncode=result.returncode,
+                  stdout=result.stdout, stderr=result.stderr)
+    (root / (label + '.json')).write_text(json.dumps(record, indent=2) + '\n')
+    print(json.dumps(record, indent=2), flush=True)
+    assert result.returncode == 0, f'{label}: {result.returncode}'
+    return result
+
+run('hidden-first', ['--extended-attributes'])
+for name in files:
+    assert (mirror / name).read_bytes() == (source / name).read_bytes(), name
+for name in ('.state.json', 'unchanged.txt'):
+    for key, value in attrs.items():
+        found = subprocess.run(['/usr/bin/xattr', '-px', key, str(mirror / name)], capture_output=True, text=True, check=True, timeout=30)
+        assert bytes.fromhex(found.stdout) == value, (name, key)
+print('Initial hidden files and Finder tag/comment attributes preserved.', flush=True)
+old = {name: (mirror / name).stat().st_ino for name in files if name != 'unchanged.txt'}
+for name in ('.state.json', '.hidden/edited.json', 'nested/edited.txt'):
+    (source / name).write_text('a longer edited version')
+    os.utime(source / name, (1700000010, 1700000010))
+for name in ('.hidden/deleted.json', 'nested/deleted.txt'):
+    (source / name).unlink()
+run('hidden-dry', ['--dry-run'])
+run('hidden-dry-verbose', ['--dry-run', '--verbose'])
+assert not removed.exists()
+for name, content in files.items():
+    assert (mirror / name).read_text() == content, name
+run('hidden-update', ['--extended-attributes', '--verbose'])
+for name, inode in old.items():
+    path = removed / name
+    result = dict(removed=name, exists=path.exists(), same_inode=path.exists() and path.stat().st_ino == inode)
+    print(json.dumps(result), flush=True)
+    assert result['exists'] and result['same_inode'], name
+for name in ('.hidden/deleted.json', 'nested/deleted.txt'):
+    assert not (mirror / name).exists()
+for name in ('.state.json', '.hidden/edited.json', 'nested/edited.txt', 'unchanged.txt'):
+    assert (mirror / name).read_bytes() == (source / name).read_bytes()
+run('hidden-no-change-dry', ['--dry-run', '--verbose'])
+run('hidden-no-change', ['--extended-attributes', '--verbose'])

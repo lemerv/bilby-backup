@@ -1,0 +1,47 @@
+#!/bin/sh
+# A stand-in for /bin/launchctl, for tests, screenshots and trying the app
+# (PBM_LAUNCHCTL=<this file>). It never touches launchd.
+#   print:     prints $FAKE_LAUNCHCTL_PRINT (a recorded output); without it,
+#              says the service isn't loaded (exit 113), as launchctl does.
+#              With $FAKE_LAUNCHCTL_PRINT_REGISTERED, prints that instead once
+#              $FAKE_SERVICE_STATE says the app's job is registered (1).
+#              With $FAKE_LAUNCHCTL_PRINT_REREGISTERED, prints that instead
+#              once the fake launcher has registered the job ("service
+#              register" in $FAKE_LAUNCHCTL_LOG).
+#   kickstart: appends its arguments to $FAKE_LAUNCHCTL_LOG and exits
+#              $FAKE_LAUNCHCTL_KICK_STATUS (0 by default).
+#   bootout, bootstrap: the same, exiting $FAKE_LAUNCHCTL_BOOT_STATUS.
+case "$1" in
+print)
+    if [ -n "$FAKE_LAUNCHCTL_PRINT_REREGISTERED" ] && \
+       grep -qx "service register" "${FAKE_LAUNCHCTL_LOG:-/dev/null}" 2>/dev/null; then
+        cat "$FAKE_LAUNCHCTL_PRINT_REREGISTERED"
+        exit 0
+    fi
+    # Once the fake launcher has registered the app's job, launchd shows it.
+    if [ -n "$FAKE_LAUNCHCTL_PRINT_REGISTERED" ] && \
+       [ "$(cat "$FAKE_SERVICE_STATE" 2>/dev/null)" = 1 ]; then
+        cat "$FAKE_LAUNCHCTL_PRINT_REGISTERED"
+        exit 0
+    fi
+    if [ -n "$FAKE_LAUNCHCTL_PRINT" ] && [ -f "$FAKE_LAUNCHCTL_PRINT" ]; then
+        cat "$FAKE_LAUNCHCTL_PRINT"
+        exit "${FAKE_LAUNCHCTL_PRINT_STATUS:-0}"
+    fi
+    echo "Bad request."
+    echo "Could not find service \"$2\" in domain for user gui: 501"
+    exit 113
+    ;;
+kickstart)
+    echo "$*" >> "${FAKE_LAUNCHCTL_LOG:-/dev/null}"
+    exit "${FAKE_LAUNCHCTL_KICK_STATUS:-0}"
+    ;;
+bootout|bootstrap)
+    echo "$*" >> "${FAKE_LAUNCHCTL_LOG:-/dev/null}"
+    exit "${FAKE_LAUNCHCTL_BOOT_STATUS:-0}"
+    ;;
+*)
+    echo "fake launchctl: $1 isn't supported" >&2
+    exit 64
+    ;;
+esac

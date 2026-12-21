@@ -1,0 +1,26 @@
+{
+  "note": "Read-only inspection after archive update exited 23, before cleanup",
+  "mirror_files": [
+    ".hidden/edited.json",
+    ".state.json",
+    "nested/edited.txt",
+    "unchanged.txt"
+  ],
+  "removed_files": [
+    ".hidden/deleted.json",
+    ".hidden/edited.json",
+    ".state.json",
+    "a|b.txt",
+    "gone-dir/nested/file.txt",
+    "line\nbreak.txt",
+    "name with spaces.txt",
+    "nested/deleted.txt",
+    "nested/edited.txt"
+  ],
+  "no_change_checks": "Not reached because archive update exited 23",
+  "execution_context": {
+    "deletion-modes": "sandboxed",
+    "archive-runs": "sandboxed",
+    "delete-excluded-modes": "require_escalated (outside sandbox)"
+  }
+}

@@ -1,0 +1,24 @@
+Backup started: Sun Nov  8 03:16:02 AEDT 2026
+osxphotos version: 0.78.0
+Python version: 3.13.18 (main, Oct 25 2026, 18:31:23) [Clang 21.0.0]
+Verbose level: 1
+Using system Photos library: /Users/test/Pictures/Photos Library.photoslibrary
+Warning: export database '/Users/test/.local/share/osxphotos/.osxphotos_export.db' is in a different directory than export destination '/Users/test/Export'
+Using osxphotos export database: version 11.1 located at /Users/test/.local/share/osxphotos/.osxphotos_export.db
+Processing database /Users/test/Pictures/Photos Library.photoslibrary/database/Photos.sqlite
+Done processing details from Photos library.
+Exporting 3 photos to /Users/test/Export...
+Exporting IMG_0001.jpg (AAAAAAAA-0000-0000-0000-000000000001.jpeg) (1/3)
+Exported IMG_0001.jpg to /Users/test/Export/2026/11/01/2026-11-01_10-00-00_IMG_0001.jpg
+Writing XMP sidecar /Users/test/Export/2026/11/01/2026-11-01_10-00-00_IMG_0001.jpg.xmp
+Exported new file /Users/test/Export/2026/11/01/2026-11-01_10-00-00_IMG_0001.jpg
+Touched date on file /Users/test/Export/2026/11/01/2026-11-01_10-00-00_IMG_0001.jpg
+Exporting Beach (2) [copy].jpg (BBBBBBBB-0000-0000-0000-000000000002.heic) (2/3)
+Exported Beach (2) [copy].jpg to /Users/test/Export/2026/11/02/2026-11-02_11-00-00_Beach (2) [copy].jpg
+Exported new file /Users/test/Export/2026/11/02/2026-11-02_11-00-00_Beach (2) [copy].jpg
+Error exporting photo (BBBBBBBB-0000-0000-0000-000000000002): Could not download the original from iCloud
+Exporting IMG_0003.mov (CCCCCCCC-0000-0000-0000-000000000003.mov) (3/3)
+Exported IMG_0003.mov to /Users/test/Export/2026/11/03/2026-11-03_12-00-00_IMG_0003.mov
+Processed: 3 photos, exported: 2, updated: 0, skipped: 0, updated EXIF data: 0, missing: 1, error: 1, touched date: 4
+ERROR: Export reported missing files or errors
+Backup finished: Sun Nov  8 03:21:10 AEDT 2026, exit code: 1

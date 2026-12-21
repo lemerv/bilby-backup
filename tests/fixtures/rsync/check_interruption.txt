@@ -1,0 +1,60 @@
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import time
+
+root = Path('/private/tmp/pbm-phase-11/interruption')
+source = root / 'Source'
+mirror = root / 'Destination/Source'
+source.mkdir(parents=True)
+mirror.mkdir(parents=True)
+payload = os.urandom(1024 * 1024)
+with (source / '.state.json').open('wb') as handle:
+    for _ in range(64):
+        handle.write(payload)
+records = []
+base = ['/opt/homebrew/bin/rsync', '-a', '--acls', '--xattrs', '--whole-file',
+        '--backup', '--delete', '--backup-dir=' + str(mirror.parent / 'Removed' / datetime.datetime.now().strftime('%Y-%m-%d %H-%M')),
+        '--itemize-changes', '--stats', '--out-format=%i|%l|%n%L', '--outbuf=L']
+
+for replace in [False, True]:
+    if replace:
+        (mirror / '.state.json').write_text('existing complete version')
+    expected = (mirror / '.state.json').read_bytes() if replace else None
+    command = base + ['--bwlimit=8192', str(source) + '/', str(mirror) + '/']
+    with (root / ('replace' if replace else 'first')).with_suffix('.stdout').open('w') as out, (root / ('replace' if replace else 'first')).with_suffix('.stderr').open('w') as err:
+        process = subprocess.Popen(command, stdout=out, stderr=err, start_new_session=True)
+        deadline = time.monotonic() + 15
+        during = {}
+        while time.monotonic() < deadline:
+            during = {p.name: p.stat().st_size for p in mirror.iterdir() if p.name != '.state.json'}
+            if any(size >= 1024 * 1024 for size in during.values()):
+                break
+            time.sleep(0.05)
+        assert any(size >= 1024 * 1024 for size in during.values()), 'Did not observe partial data'
+        process.send_signal(signal.SIGTERM)
+        code = process.wait(timeout=15)
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    after = {p.name: p.stat().st_size for p in mirror.iterdir()}
+    if replace:
+        assert (mirror / '.state.json').read_bytes() == expected
+    else:
+        assert not (mirror / '.state.json').exists()
+    assert not any(name != '.state.json' for name in after)
+    record = dict(replace=replace, command=command, returncode=code, during=during, after=after,
+                  stdout=(root / ('replace' if replace else 'first')).with_suffix('.stdout').read_text(),
+                  stderr=(root / ('replace' if replace else 'first')).with_suffix('.stderr').read_text())
+    records.append(record)
+    print(json.dumps(record, indent=2), flush=True)
+    resumed = subprocess.run(base + [str(source) + '/', str(mirror) + '/'], capture_output=True, text=True, timeout=30)
+    assert resumed.returncode == 0
+    assert hashlib.sha256((source / '.state.json').read_bytes()).digest() == hashlib.sha256((mirror / '.state.json').read_bytes()).digest()
+    record['resumed'] = dict(returncode=resumed.returncode, stdout=resumed.stdout, stderr=resumed.stderr, hash_matches=True)
+    Path('/private/tmp/pbm-phase-11/interruption-runs.json').write_text(json.dumps(records, indent=2) + '\n')

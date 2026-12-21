@@ -1,0 +1,29 @@
+{
+  "note": "Read-only inspection after hidden-update, before scratch cleanup",
+  "mirror_files": [
+    ".hidden/deleted.json",
+    ".hidden/edited.json",
+    ".state.json",
+    "nested/deleted.txt",
+    "nested/edited.txt",
+    "unchanged.txt"
+  ],
+  "removed_files": [
+    ".hidden/edited.json",
+    ".state.json",
+    "nested/edited.txt"
+  ],
+  "same_inode_assertions_passed": [
+    ".state.json",
+    ".hidden/edited.json"
+  ],
+  "assertion_stopped_at": ".hidden/deleted.json missing in Removed",
+  "metadata_checks_passed_after_initial_copy": [
+    ".state.json",
+    "unchanged.txt"
+  ],
+  "metadata_names": [
+    "com.apple.metadata:_kMDItemUserTags",
+    "com.apple.metadata:kMDItemFinderComment"
+  ]
+}
