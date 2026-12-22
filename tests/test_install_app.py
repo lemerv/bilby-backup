@@ -1,8 +1,11 @@
 # pbm install-app: the bundle, built into tmp_path (never ~/Applications).
-# The full build compiles the launcher with the real clang and packs the icon
-# with iconutil; it's skipped where those aren't there.
+# The full build compiles the launcher with the real clang, packs the icon
+# with iconutil and signs with codesign; it's skipped where those aren't
+# there. Its slow steps (the bundled Python, its packages, rsync) are the
+# stand-ins of conftest.build_steps.
 
 import os
+from datetime import datetime
 import plistlib
 import subprocess
 import sys
@@ -13,13 +16,13 @@ import pytest
 
 from pbm import config
 from pbm.core import APP_NAME, PbmError, run
-from pbm.install_app import BUNDLE_ID, InstallPlan, backup_changes, build_app, \
-    describe_changes, info_plist, is_our_app, launcher_source, plan_install, signing_identity, \
-    signing_text
+from pbm.build_app import BUNDLE_ID, info_plist, launcher_source
+from pbm.install_app import InstallPlan, backup_changes, describe_changes, install, \
+    is_our_app, plan_install, signing_identity, signing_text
 
 
 def can_build() -> bool:
-    if sys.platform != "darwin" or sys.prefix == sys.base_prefix:
+    if sys.platform != "darwin":
         return False
     try:
         return subprocess.run(["/usr/bin/xcrun", "--find", "clang"], capture_output=True,
@@ -37,7 +40,17 @@ def install_home(tmp_path, monkeypatch):
     return home
 
 
-needs_tools = pytest.mark.skipif(not can_build(), reason="needs macOS, a venv and clang")
+needs_tools = pytest.mark.skipif(not can_build(), reason="needs macOS and clang")
+
+
+def old_job(home, script=None):
+    # The job's plist before Phase 14, with the lockf command and launchd's
+    # logs in it (the old LaunchAgent's and pre-move bundles' too).
+    command = config.job_command(home)
+    stdout, stderr = config.job_logs(home)
+    return {**config.job_plist(), "ProgramArguments": [
+        APP_NAME, config.BACKUP_MODE, *command[:-1], str(script or command[-1])],
+        "StandardOutPath": str(stdout), "StandardErrorPath": str(stderr)}
 
 
 def test_info_plist_names_the_app():
@@ -54,8 +67,6 @@ def test_info_plist_names_the_app():
 def test_no_compiler_is_explained(tmp_path):
     def runner(command, *args, **kwargs):
         return SimpleNamespace(returncode=1, stdout="", stderr="")
-    if sys.prefix == sys.base_prefix:
-        pytest.skip("needs the project's venv")
     with pytest.raises(PbmError, match="xcode-select --install"):
         plan_install(tmp_path, runner)
 
@@ -67,28 +78,28 @@ def test_the_signing_certificate_is_used_only_when_valid_and_named():
             return SimpleNamespace(returncode=returncode, stdout=stdout, stderr="")
         return runner
     listed = ('  1) 1111111111111111111111111111111111111111 "Apple Development: x"\n'
-              '  2) ABCDEF0123456789ABCDEF0123456789ABCDEF01 "Photos Backup Local Signing"\n'
+              '  2) ABCDEF0123456789ABCDEF0123456789ABCDEF01 "Bilby Backup Local Signing"\n'
               "     2 valid identities found\n")
     assert signing_identity(answer(listed)) == "ABCDEF0123456789ABCDEF0123456789ABCDEF01"
     assert signing_identity(answer("     0 valid identities found\n")) is None
     assert signing_identity(answer(listed, returncode=1)) is None
-    similar = '  1) ABCDEF0123456789ABCDEF0123456789ABCDEF01 "Photos Backup Local Signing 2"\n'
+    similar = '  1) ABCDEF0123456789ABCDEF0123456789ABCDEF01 "Bilby Backup Local Signing 2"\n'
     assert signing_identity(answer(similar)) is None
 
-    plan = InstallPlan(Path("/a.app"), Path("/v"), Path("/p"), False)
+    plan = InstallPlan(Path("/a.app"), False)
     assert "ad hoc" in signing_text(plan) and "new-mac.md" in signing_text(plan)
-    signed = InstallPlan(Path("/a.app"), Path("/v"), Path("/p"), False, identity="ABC")
+    signed = InstallPlan(Path("/a.app"), False, identity="ABC")
     assert "ad hoc" not in signing_text(signed)
 
 
-@needs_tools
-def test_launcher_names_python_and_the_venv(tmp_path):
-    plan = plan_install(tmp_path)
-    source = launcher_source(plan)
-    assert str(plan.python_library) in source
-    assert str(plan.venv / "bin" / "python") in source
-    assert "__PYVENV_LAUNCHER__" in source and "launch.py" in source
+def test_launcher_loads_the_bundled_python_and_runs_a_fixed_command():
+    source = launcher_source()
+    assert '"lib/libpython3.13.dylib"' in source and "PYTHONHOME" in source
+    assert '"-I", "-B", "-u", launch' in source and "__PYVENV_LAUNCHER__" not in source
     assert f'@"{config.LABEL}.plist"' in source and "agentServiceWithPlistName" in source
+    for relative in config.launcher_paths().values():
+        assert f'"{relative}"' in source
+    assert "/Users/" not in source                         # the same launcher for everyone
 
 
 @pytest.fixture
@@ -96,19 +107,18 @@ def backup_launcher(tmp_path):
     # The launcher compiled with a fake lockf (a shell script) in place of
     # /usr/bin/lockf, so --backup can be run without the real backup.
     if not can_build():
-        pytest.skip("needs macOS, a venv and clang")
+        pytest.skip("needs macOS and clang")
+    from pbm.build_app import compile_launcher
     fake = tmp_path / "fake-lockf"
     fake.write_text('#!/bin/sh\nexec /bin/sh -c "$FAKE_LOCKF" fake-lockf "$@"\n')
     fake.chmod(0o755)
-    source = tmp_path / "launcher.m"
-    source.write_text(launcher_source(plan_install(tmp_path / "apps")))
-    launcher = tmp_path / "launcher"
-    built = run(["/usr/bin/xcrun", "clang", "-O2", "-Wall", "-fobjc-arc",
-                 f'-DBACKUP_LOCKF="{fake}"', "-framework", "Foundation",
-                 "-framework", "ServiceManagement", "-o", str(launcher), str(source)],
-                300, "clang", capture_output=True, text=True)
-    assert built.returncode == 0, built.stderr
-    return SimpleNamespace(launcher=str(launcher), fake=str(fake), folder=tmp_path)
+    macos = tmp_path / "Contents" / "MacOS"
+    macos.mkdir(parents=True)
+    (tmp_path / "Contents" / "Resources" / "bin").mkdir(parents=True)
+    launcher = macos / APP_NAME
+    compile_launcher(tmp_path / "launcher.m", launcher, defines=(f'-DBACKUP_LOCKF="{fake}"',))
+    return SimpleNamespace(launcher=str(launcher), fake=str(fake), folder=tmp_path,
+                           tools=tmp_path / "Contents" / "Resources" / "bin")
 
 
 def run_backup(launcher, command, script, **kwargs):
@@ -117,13 +127,40 @@ def run_backup(launcher, command, script, **kwargs):
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs)
 
 
-def test_backup_mode_runs_lockf_and_returns_its_exit_code(backup_launcher):
+def job_output():
+    stdout, stderr = config.job_logs(Path.home())
+    return (stdout.read_text() if stdout.exists() else "",
+            stderr.read_text() if stderr.exists() else "")
+
+
+def test_backup_mode_notes_when_the_schedule_checked(backup_launcher):
+    # Each start touches last-check beside the lock (user, 2026-12-22), so the
+    # window can say when the schedule last checked; never the backup's files.
+    from pbm import marker
+    note = Path.home() / config.launcher_paths()["last_check"]
+    note.parent.mkdir(parents=True, exist_ok=True)
+    assert marker.last_check(note) is None
+    run_backup(backup_launcher, [], "exit 0").wait(timeout=30)
+    seen = marker.last_check(note)
+    assert seen is not None and abs((datetime.now() - seen).total_seconds()) < 60
+    assert note.read_bytes() == b""
+
+
+def test_backup_mode_runs_the_fixed_lockf_command_and_returns_its_exit_code(backup_launcher):
     seen = backup_launcher.folder / "seen"
-    done = run_backup(backup_launcher, [backup_launcher.fake, "-k", "/a lock", "/s.sh"],
-                      f'printf "%s|" "$@" > "{seen}"; echo out; exit 75')
-    out, _ = done.communicate(timeout=30)
-    assert done.returncode == 75 and out == "out\n"   # lockf's "held" exit code passes through
-    assert seen.read_text() == "-k|/a lock|/s.sh|"
+    done = run_backup(backup_launcher, [], f'printf "%s|" "$@" > "{seen}"; '
+                      f'printf "%s" "$PATH" > "{seen}.path"; echo out; echo err >&2; exit 75')
+    out, err = done.communicate(timeout=30)
+    assert done.returncode == 75                           # lockf's "held" code passes through
+    command = config.job_command(Path.home())
+    assert seen.read_text() == "|".join(command[1:]) + "|"
+    # Its output goes to launchd's old log files, appended, not to launchd.
+    assert (out, err) == ("", "") and job_output() == ("out\n", "err\n")
+    run_backup(backup_launcher, [], "echo again").wait(timeout=30)
+    assert job_output()[0] == "out\nagain\n"
+    # The bundle's tools come first, so the script finds its osxphotos and rsync.
+    tools = Path((seen.parent / "seen.path").read_text().split(":")[0])
+    assert tools.resolve() == backup_launcher.tools.resolve()
 
 
 # getiopolicy_np's values (sys/resource.h): the policy type and scope, off and on.
@@ -146,21 +183,20 @@ def test_backup_mode_lets_the_job_download_evicted_files(backup_launcher):
                              text=True, timeout=30, preexec_fn=as_launchd_starts_it)
     assert control.stdout.strip() == str(MATERIALIZE_OFF)
     seen = backup_launcher.folder / "policy"
-    done = run_backup(backup_launcher, [backup_launcher.fake],
+    done = run_backup(backup_launcher, [],
                       f'{sys.executable} -c "{READ_POLICY}" > "{seen}"',
                       preexec_fn=as_launchd_starts_it)
-    _, err = done.communicate(timeout=30)
-    assert done.returncode == 0 and err == ""
+    done.communicate(timeout=30)
+    assert done.returncode == 0 and job_output()[1] == ""
     assert seen.read_text().strip() == str(MATERIALIZE_ON)
 
 
-def test_backup_mode_refuses_anything_but_lockf(backup_launcher):
+def test_backup_mode_accepts_no_command(backup_launcher):
     made = backup_launcher.folder / "made"
-    done = run_backup(backup_launcher, ["/usr/bin/touch", str(made)], "exit 0")
-    _, err = done.communicate(timeout=30)
-    assert done.returncode == 64 and "runs only" in err and not made.exists()
-    done = run_backup(backup_launcher, [], "exit 0")
-    assert done.wait(timeout=30) == 64
+    for command in (["/usr/bin/touch", str(made)], [backup_launcher.fake, "-k", "/l", "/s.sh"]):
+        done = run_backup(backup_launcher, command, f'touch "{made}"')
+        _, err = done.communicate(timeout=30)
+        assert done.returncode == 64 and "takes no arguments" in err and not made.exists()
 
 
 def test_backup_mode_passes_a_stop_on_and_reports_a_killed_child(backup_launcher):
@@ -169,19 +205,19 @@ def test_backup_mode_passes_a_stop_on_and_reports_a_killed_child(backup_launcher
     ready, stopped = backup_launcher.folder / "ready", backup_launcher.folder / "stopped"
     script = (f'trap \'touch "{stopped}"; exit 3\' TERM; touch "{ready}"; '
               'while :; do sleep 0.1; done')
-    going = run_backup(backup_launcher, [backup_launcher.fake], script)
+    going = run_backup(backup_launcher, [], script)
     deadline = time.monotonic() + 30
     while not ready.exists() and time.monotonic() < deadline:
         time.sleep(0.05)
     going.send_signal(signal.SIGTERM)
     assert going.wait(timeout=30) == 3 and stopped.exists()
 
-    killed = run_backup(backup_launcher, [backup_launcher.fake], "kill -KILL $$")
+    killed = run_backup(backup_launcher, [], "kill -KILL $$")
     assert killed.wait(timeout=30) == 128 + signal.SIGKILL
 
 
 @needs_tools
-def test_the_swap_runs_inside_the_callers_hold(tmp_path):
+def test_the_swap_runs_inside_the_callers_hold(tmp_path, build_steps):
     plan = plan_install(tmp_path / "apps")
     script = config.default_paths(Path.home(), config.LABEL)["script"]
     seen = []
@@ -190,53 +226,24 @@ def test_the_swap_runs_inside_the_callers_hold(tmp_path):
         seen.append((plan.app.exists(), script.exists()))
         swap()
         seen.append((plan.app.exists(), script.exists()))
-    build_app(plan, around_swap=around)
-    assert seen == [(False, False), (True, True)]
-    before = script.stat().st_ino
+    install(plan, around_swap=around, steps=build_steps)
+    # The app installs its own script (pbm.setup): install-app never does.
+    assert seen == [(False, False), (True, False)]
 
     def refuse(swap):
         raise PbmError("A backup is running")
     with pytest.raises(PbmError, match="running"):
-        build_app(plan_install(tmp_path / "apps"), around_swap=refuse)
-    assert script.stat().st_ino == before
+        install(plan_install(tmp_path / "apps"), around_swap=refuse, steps=build_steps)
+    assert not script.exists()
     assert [p.name for p in (tmp_path / "apps").iterdir()] == [f"{APP_NAME}.app"]
 
 
-def test_script_replacement_preserves_open_readers_and_cleans_up(tmp_path, monkeypatch):
-    from pbm.install_app import install_script
-    path = tmp_path / "support" / config.SCRIPT_NAME
-    path.parent.mkdir()
-    path.write_bytes(b"old script\n")
-    write = Path.write_bytes
-
-    def private_sibling(temporary, data):
-        assert temporary.parent == path.parent and temporary != path
-        assert temporary.stat().st_mode & 0o777 == 0o600
-        return write(temporary, data)
-    monkeypatch.setattr(Path, "write_bytes", private_sibling)
-    with path.open("rb") as running:
-        install_script(path)
-        assert running.read() == b"old script\n"
-    assert path.read_bytes() == config.SCRIPT_SOURCE.read_bytes()
-    assert path.stat().st_mode & 0o777 == 0o755
-    before = path.stat().st_ino
-
-    def fail(source, target):
-        assert source.parent == path.parent and target == path
-        raise OSError("rename failed")
-    monkeypatch.setattr(os, "rename", fail)
-    with pytest.raises(OSError, match="rename failed"):
-        install_script(path)
-    assert path.stat().st_ino == before
-    assert list(path.parent.iterdir()) == [path]
-
-
 @needs_tools
-def test_build_replace_and_refuse(tmp_path):
+def test_build_replace_and_refuse(tmp_path, build_steps):
     apps = tmp_path / "apps"
     plan = plan_install(apps)
     assert not plan.exists
-    build_app(plan)
+    install(plan, steps=build_steps)
 
     contents = plan.app / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
@@ -248,13 +255,13 @@ def test_build_replace_and_refuse(tmp_path):
     assert (contents / "Resources" / "AppIcon.icns").stat().st_size > 10_000
     assert is_our_app(plan.app)
 
-    # The job ships inside; the script is outside the signed bundle.
+    # The job ships inside; the script is installed by the app itself, outside
+    # the signed bundle (pbm.setup), never by install-app.
     paths = {**config.bundle_paths(plan.app, config.LABEL),
              "script": config.default_paths(Path.home(), config.LABEL)["script"]}
     assert not (contents / "Resources" / config.SCRIPT_NAME).exists()
-    assert paths["script"].read_bytes() == config.SCRIPT_SOURCE.read_bytes()
-    assert os.access(paths["script"], os.X_OK)
-    assert plistlib.loads(paths["plist"].read_bytes()) == config.job_plist(plan.app)
+    assert not paths["script"].exists()
+    assert plistlib.loads(paths["plist"].read_bytes()) == config.job_plist()
     assert info["LSMinimumSystemVersion"] == "13.0"
     assert run(["/usr/bin/codesign", "--verify", "--deep", str(plan.app)], 60, "codesign",
                capture_output=True).returncode == 0
@@ -269,25 +276,9 @@ def test_build_replace_and_refuse(tmp_path):
     (contents / "Resources" / config.SCRIPT_NAME).write_text("# pre-move copy\n")
     again = plan_install(apps)
     assert again.exists
-    build_app(again)
+    install(again, steps=build_steps)
     assert not (contents / "Resources" / config.SCRIPT_NAME).exists()
     assert [p.name for p in apps.iterdir()] == [f"{APP_NAME}.app"]
-
-    # The app under its earlier name goes once the new one is in, if it's ours.
-    old = apps / "Photos Backup Monitor.app"
-    old.mkdir()
-    build_app(plan)   # a stale plan, made before the old app was there: kept
-    assert old.exists()
-    (old / "Contents").mkdir()
-    (old / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": BUNDLE_ID}))
-    renamed = plan_install(apps)
-    assert renamed.old == (old,)
-    build_app(renamed)
-    assert [p.name for p in apps.iterdir()] == [f"{APP_NAME}.app"]
-
-    # Someone else's app under the earlier name is never removed.
-    (old / "Contents").mkdir(parents=True)
-    assert plan_install(apps).old == ()
 
     # Someone else's app of the same name is never replaced.
     (tmp_path / "other").mkdir()
@@ -302,37 +293,18 @@ def natural(monkeypatch, backup):
     # config chooses the plist and script itself, as on a real Mac.
     monkeypatch.delenv("PBM_PLIST")
     monkeypatch.delenv("PBM_SCRIPT")
-    app = backup.root / "Photos Backup.app"
-    return InstallPlan(app, Path(sys.prefix), Path("/nowhere/Python"), app.exists())
+    app = backup.root / "Bilby Backup.app"
+    return InstallPlan(app, app.exists())
 
 
 def install_job(plan, plist=None):
     paths = config.bundle_paths(plan.app, config.LABEL)
     paths["plist"].parent.mkdir(parents=True, exist_ok=True)
-    paths["plist"].write_bytes(plistlib.dumps(plist or config.job_plist(plan.app)))
-    script = Path((plist or config.job_plist(plan.app))["ProgramArguments"][-1])
+    paths["plist"].write_bytes(plistlib.dumps(plist or config.job_plist()))
+    arguments = (plist or config.job_plist())["ProgramArguments"]
+    script = Path(arguments[-1] if len(arguments) > 2 else config.job_command(Path.home())[-1])
     script.parent.mkdir(parents=True, exist_ok=True)
     script.write_bytes(config.SCRIPT_SOURCE.read_bytes())
-
-
-def test_the_old_launchagent_is_reported_and_offered_for_migration(backup, monkeypatch):
-    plan = natural(monkeypatch, backup)
-    legacy = backup.root / "legacy"
-    legacy.mkdir()
-    (legacy / "backup.sh").write_bytes(config.SCRIPT_SOURCE.read_bytes())
-    old = config.job_plist(plan.app)
-    old["ProgramArguments"][-1] = str(legacy / "backup.sh")
-    (legacy / "agent.plist").write_bytes(plistlib.dumps(old))
-    backup.launchctl(monkeypatch, "idle.txt")
-    changes = backup_changes(plan, config.load())
-    assert changes.legacy and "old LaunchAgent" in changes.runs_from
-    assert changes.script_diff == ()                       # the same script
-    assert any(str(legacy / "backup.sh") in line for line in changes.plist_diff
-               if line.startswith("-"))
-    assert not changes.reregister and not changes.offer_setup and changes.refused is None
-    text = "\n".join(describe_changes(changes))
-    assert "The script: unchanged" in text and "move the backup into the app" in text
-    assert backup.calls() == []                            # nothing asked of the launcher
 
 
 def test_a_registered_job_is_registered_again_only_when_its_plist_changes(backup, monkeypatch):
@@ -346,7 +318,7 @@ def test_a_registered_job_is_registered_again_only_when_its_plist_changes(backup
     assert changes.plist_diff == () and changes.script_diff == ()
     assert not changes.reregister                          # a rebuild alone doesn't help
     assert "registered again" not in "\n".join(describe_changes(changes))
-    stale = config.job_plist(plan.app)
+    stale = config.job_plist()
     stale["StartInterval"] = 600
     install_job(plan, stale)
     changes = backup_changes(plan, config.load())
@@ -355,28 +327,19 @@ def test_a_registered_job_is_registered_again_only_when_its_plist_changes(backup
     assert backup.calls() == []                            # status only: nothing changed
 
 
-@pytest.mark.parametrize("bundled", [True, False])
-def test_script_diff_reads_the_current_location(backup, monkeypatch, bundled):
+def test_script_diff_reads_the_installed_script(backup, monkeypatch):
     plan = natural(monkeypatch, backup)
     backup.install_app()
-    job = config.job_plist(plan.app)
-    if bundled:
-        job["ProgramArguments"][-1] = str(plan.app / "Contents/Resources" / config.SCRIPT_NAME)
-    install_job(plan, job)
-    script = Path(job["ProgramArguments"][-1])
+    install_job(plan)
+    script = Path(config.job_command(Path.home())[-1])
     script.write_text("# installed version\n")
     backup.launchctl(monkeypatch, "idle.txt")
     cfg = config.load()
     changes = backup_changes(plan, cfg)
-    assert cfg.script == script and not config.read_run_again(cfg.script)
+    assert cfg.script == script
     assert changes.script_diff[0] == f"--- {script}"
     assert "-# installed version" in changes.script_diff
     assert changes.reregister is False   # not registered in this fixture
-    assert changes.moves_script is bundled
-    text = "\n".join(describe_changes(changes))
-    assert ("one last time for this move" in text) is bundled
-    if bundled:
-        assert "once more, click nothing else" in text
 
 
 def test_refused_while_a_run_is_going_or_launchd_is_silent(backup, monkeypatch):
@@ -402,24 +365,24 @@ def answers(monkeypatch, *replies):
 
 
 def fake_build(monkeypatch, backup, plan, events):
-    import pbm.install_app as install
+    import pbm.install_app as installing
 
-    def build(plan_, runner=None, around_swap=lambda swap: swap()):
+    def build(plan_, runner=None, around_swap=lambda swap: swap(), steps=None):
         def swap():
             events.append("swap")
             install_job(plan)
             backup.install_app()
         around_swap(swap)
-        return install.Signature("same", "same")
-    monkeypatch.setattr(install, "plan_install", lambda folder: plan)
-    monkeypatch.setattr(install, "build_app", build)
+        return installing.Signature("same", "same")
+    monkeypatch.setattr(installing, "plan_install", lambda folder: plan)
+    monkeypatch.setattr(installing, "install", build)
 
 
 def test_install_app_asks_and_holds_the_lock_while_swapping(backup, monkeypatch, capsys):
     from pbm import __main__ as front, service
     plan = natural(monkeypatch, backup)
     backup.install_app()
-    install_job(plan, {**config.job_plist(plan.app), "StartInterval": 600})
+    install_job(plan, {**config.job_plist(), "StartInterval": 600})
     (backup.root.parent / "service-state").write_text("1")
     backup.launchctl(monkeypatch, "idle.txt")
     config.load().lock.write_bytes(b"")
@@ -452,31 +415,6 @@ def test_install_app_refuses_while_running(backup, monkeypatch, capsys):
     assert "running now" in capsys.readouterr().err
 
 
-def test_install_app_migrates_only_on_a_yes(backup, monkeypatch, capsys):
-    from pbm import __main__ as front
-    plan = natural(monkeypatch, backup)
-    legacy = backup.root / "legacy"
-    legacy.mkdir()
-    (legacy / "agent.plist").write_bytes(plistlib.dumps(config.job_plist(plan.app)))
-    (legacy / "backup.sh").write_text("#!/bin/bash\n")
-    backup.launchctl(monkeypatch, "idle.txt")
-    events: list[str] = []
-    fake_build(monkeypatch, backup, plan, events)
-    answers(monkeypatch, "y", "")                          # build: yes; migrate: default no
-    assert front.install_app() == 0 and events == ["swap"]
-    assert backup.calls() == [] and len(list(legacy.iterdir())) == 2
-    answers(monkeypatch, "y", "y")                         # launchd never shows the app's job
-    assert front.install_app() == 1
-    assert "didn't load it" in capsys.readouterr().err
-    assert backup.calls()[-1].startswith("bootstrap") and len(list(legacy.iterdir())) == 2
-    (backup.root.parent / "service-state").write_text("0")
-    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_REGISTERED",
-                       str(Path(__file__).parent / "fixtures/launchctl/registered.txt"))
-    answers(monkeypatch, "y", "y")
-    assert front.install_app() == 0
-    assert backup.calls()[-1] == "service register" and list(legacy.iterdir()) == []
-
-
 def test_install_app_sets_up_only_on_a_yes_and_asks_about_the_destination(backup, monkeypatch):
     from pbm import __main__ as front
     plan = natural(monkeypatch, backup)
@@ -491,96 +429,17 @@ def test_install_app_sets_up_only_on_a_yes_and_asks_about_the_destination(backup
     assert config.load().settings.exists()
 
 
-# --- the rename of 2026-11-13: the job under its earlier label is retired ----------
+# --- whose app it is ------------------------------------------------------------
 
-def test_the_earlier_bundle_id_is_still_ours(tmp_path):
+def test_only_bilby_backups_bundle_id_is_ours(tmp_path):
     app = tmp_path / f"{APP_NAME}.app"
     (app / "Contents").mkdir(parents=True)
-    for bundle_id, ours in (("local.photos-backup-monitor", True), (BUNDLE_ID, True),
-                            ("com.example.other", False)):
+    for bundle_id, ours in ((BUNDLE_ID, True), ("local.photos-backup", False),
+                            ("local.photos-backup-monitor", False), ("com.example.other", False)):
         (app / "Contents" / "Info.plist").write_bytes(
             plistlib.dumps({"CFBundleIdentifier": bundle_id}))
         assert is_our_app(app) is ours
-    assert BUNDLE_ID == "local.photos-backup"
-
-
-def install_earlier_job(plan):
-    # The bundle as built before the rename: its plist under config.OLD_LABEL.
-    plist = {**config.job_plist(plan.app), "Label": config.OLD_LABEL}
-    path = config.bundle_paths(plan.app, config.OLD_LABEL)["plist"]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(plistlib.dumps(plist))
-    return path
-
-
-def earlier_job_registered(backup, monkeypatch, plan):
-    # The installed launcher reports its (earlier) job registered, and launchd
-    # shows a job until it's unregistered.
-    backup.install_app()
-    install_earlier_job(plan)
-    (backup.root.parent / "service-state").write_text("1")
-    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_REGISTERED",
-                       str(Path(__file__).parent / "fixtures/launchctl/idle.txt"))
-
-
-def test_a_job_under_the_earlier_label_is_retired(backup, monkeypatch):
-    plan = natural(monkeypatch, backup)
-    earlier_job_registered(backup, monkeypatch, plan)
-    changes = backup_changes(plan, config.load())
-    assert changes.retire and changes.offer_setup and changes.refused is None
-    assert config.OLD_LABEL in changes.runs_from
-    assert changes.registration is None                    # the new label isn't registered
-    assert any(config.OLD_LABEL in line for line in changes.plist_diff if line.startswith("-"))
-    assert any(config.LABEL in line for line in changes.plist_diff if line.startswith("+"))
-    assert "new name" in "\n".join(describe_changes(changes))
-    assert backup.calls() == []                            # status only
-
-
-def test_nothing_to_retire_when_the_earlier_job_is_gone(backup, monkeypatch):
-    plan = natural(monkeypatch, backup)
-    backup.install_app()
-    install_earlier_job(plan)                              # unregistered, launchd has nothing
-    changes = backup_changes(plan, config.load())
-    assert not changes.retire and changes.offer_setup
-
-
-def test_install_app_retires_the_earlier_job_before_the_swap_then_sets_up(backup, monkeypatch):
-    from pbm import __main__ as front, service
-    plan = natural(monkeypatch, backup)
-    earlier_job_registered(backup, monkeypatch, plan)
-    config.load().lock.write_bytes(b"")
-    events: list[str] = []
-    fake_build(monkeypatch, backup, plan, events)
-    real_unregister = service.unregister
-
-    def watched(cfg, runner=run):
-        events.append("unregister")
-        return real_unregister(cfg, runner)
-    monkeypatch.setattr(service, "unregister", watched)
-    answers(monkeypatch, "y", "y")                         # build: yes; set up: yes
-    assert front.install_app() == 0
-    assert events == ["unregister", "swap"]
-    assert backup.calls() == ["service unregister", "service register"]
-
-
-def test_install_app_replaces_nothing_if_the_earlier_job_stays(backup, monkeypatch, capsys):
-    from pbm import __main__ as front
-    plan = natural(monkeypatch, backup)
-    earlier_job_registered(backup, monkeypatch, plan)
-    monkeypatch.setenv("FAKE_SERVICE_FAIL", "unregister")
-    events: list[str] = []
-    fake_build(monkeypatch, backup, plan, events)
-    answers(monkeypatch, "y")
-    assert front.install_app() == 1 and events == []
-    assert "Couldn't unregister" in capsys.readouterr().err
-
-
-def test_a_running_earlier_job_refuses(backup, monkeypatch):
-    plan = natural(monkeypatch, backup)
-    earlier_job_registered(backup, monkeypatch, plan)
-    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_REGISTERED",
-                       str(Path(__file__).parent / "fixtures/launchctl/running.txt"))
-    assert "running now" in (backup_changes(plan, config.load()).refused or "")
+    assert BUNDLE_ID == "io.github.lemerv.bilby-backup"
 
 
 # --- the app's code signature (docs/backup-system.md, The rebuild problem) -----------
@@ -596,7 +455,7 @@ def test_cdhash_is_read_from_codesign(tmp_path):
 
     def runner(command, *args, **kwargs):
         seen.append(command)
-        return Done("Executable=/x\nIdentifier=local.photos-backup\n"
+        return Done("Executable=/x\nIdentifier=io.github.lemerv.bilby-backup\n"
                     "CDHash=be1c0072bfea561bc1d8feab1c0e8ac6a6644f6b\nTeamIdentifier=not set\n")
     assert cdhash(tmp_path, runner) == "be1c0072bfea561bc1d8feab1c0e8ac6a6644f6b"
     assert seen == [["/usr/bin/codesign", "-dv", "--verbose=4", str(tmp_path)]]
@@ -612,14 +471,17 @@ def test_signature_text_says_what_a_rebuild_means():
     assert signature_text(Signature(None, "b")) is None                 # a first install
     assert "unchanged" in signature_text(Signature("a", "a"))
     changed = signature_text(Signature("a", "b"))
-    assert "refuses the job's next start" in changed and "Fix Backup Job" in changed
-    assert "second consecutive refusal" in changed and "click nothing else" in changed
+    assert "refuses the job's next start" in changed
+    assert "reconnects scheduled backups itself" in changed
     assert "Couldn't compare" in signature_text(Signature("a", None))
 
 
 @needs_tools
-def test_a_rebuild_reports_whether_the_signature_changed(tmp_path, monkeypatch):
+def test_a_rebuild_reports_whether_the_signature_changed(tmp_path, monkeypatch, build_steps):
     apps = tmp_path / "apps"
+
+    def build_app(plan):
+        return install(plan, steps=build_steps)
     first = build_app(plan_install(apps))
     assert first.before is None and first.after and first.changed is None
     same = build_app(plan_install(apps))                    # nothing changed: same cdhash
@@ -629,23 +491,21 @@ def test_a_rebuild_reports_whether_the_signature_changed(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SCRIPT_SOURCE", script)
     changed = build_app(plan_install(apps))                 # script alone keeps the cdhash
     assert changed.before == first.after and changed.changed is False
-    installed = config.default_paths(Path.home(), config.LABEL)["script"]
-    assert installed.read_bytes() == script.read_bytes()
 
-    import pbm.install_app as install
-    original = install.info_plist
-    monkeypatch.setattr(install, "info_plist", lambda: {**original(), "PBMTest": "changed"})
+    import pbm.build_app as building
+    original = building.info_plist
+    monkeypatch.setattr(building, "info_plist", lambda: {**original(), "PBMTest": "changed"})
     info_changed = build_app(plan_install(apps))
     assert info_changed.before == first.after and info_changed.changed is True
-    source = install.launcher_source
-    monkeypatch.setattr(install, "launcher_source", lambda plan: source(plan).replace(
-        "only %s", "only the command %s"))
+    source = building.launcher_source
+    monkeypatch.setattr(building, "launcher_source", lambda: source().replace(
+        "takes no arguments", "accepts no arguments"))
     launcher_changed = build_app(plan_install(apps))
     assert launcher_changed.before == info_changed.after and launcher_changed.changed is True
 
 
 def test_install_app_says_when_the_signature_changes(backup, monkeypatch, capsys):
-    import pbm.install_app as install
+    import pbm.install_app as installing
     from pbm import __main__ as front
     plan = natural(monkeypatch, backup)
     backup.install_app()
@@ -653,10 +513,10 @@ def test_install_app_says_when_the_signature_changes(backup, monkeypatch, capsys
     (backup.root.parent / "service-state").write_text("1")
     backup.launchctl(monkeypatch, "idle.txt")
     fake_build(monkeypatch, backup, plan, [])
-    monkeypatch.setattr(install, "build_app",
-                        lambda *a, **k: install.Signature("old", "new"))
+    monkeypatch.setattr(installing, "install",
+                        lambda *a, **k: installing.Signature("old", "new"))
     answers(monkeypatch, "y")
     assert front.install_app() == 0
     out = capsys.readouterr().out
-    assert "changes the app's code signature" in out and "Fix Backup Job" in out
+    assert "changes the app's code signature" in out and "reconnects scheduled backups" in out
     assert backup.calls() == []                            # not registered again

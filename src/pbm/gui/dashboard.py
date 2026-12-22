@@ -83,7 +83,7 @@ class Dashboard(QScrollArea):
         layout = page_layout(page)
         top = QHBoxLayout()
         top.setSpacing(12)
-        self.title = named(ElidedLabel("Photos Backup"), "pageTitle")
+        self.title = named(ElidedLabel("Bilby Backup"), "pageTitle")
         top.addWidget(self.title)
         self.badge_holder = QHBoxLayout()
         top.addLayout(self.badge_holder)
@@ -278,7 +278,7 @@ class Dashboard(QScrollArea):
         now = now or datetime.now()
         s = status
         kind = s.kind.value
-        self.title.set_full(s.backup_name if s.queue_supported else "Photos Backup")
+        self.title.set_full(s.backup_name)
         self.badge = self.set_badge(self.badge_holder, self.badge, kind, hue=s.indicator)
         if kind is Kind.COMPLETED and s.run:
             self.badge.setText(result_title(kind.value, s.run.value.count("missing")))
@@ -425,11 +425,9 @@ class Dashboard(QScrollArea):
         self.interval.setText(f"{interval_text(s.interval.value)} (launchd doesn't say when the "
                               "next check is)")
         self.last_exit.setText(agent.last_exit_text or "unknown")
-        off = s.queue_supported and not s.schedule.enabled
+        off = not s.schedule.enabled
         self.plan.setText(s.schedule.schedule() if not off else
-                          f"Only with Run Backup Now while off (when on: {s.schedule.schedule()})"
-                          if s.runs_while_off else
-                          f"Not while off (when on: {s.schedule.schedule()})")
+                          f"Only with Run Backup Now while off (when on: {s.schedule.schedule()})")
         self.period.setText(clock(s.period_start, now) if s.period_start else "unknown")
         self.success.setText(success_text(s, now))
         self.folder.setText(s.destination + ("" if s.destination_there is not False

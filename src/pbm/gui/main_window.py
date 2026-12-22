@@ -17,7 +17,7 @@ from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QMainWindow, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from pbm import controls
+from pbm import config, controls
 from pbm.core import APP_NAME
 from pbm.gui import theme
 from pbm.gui.backup_list import BackupList
@@ -32,7 +32,7 @@ from pbm.gui.run_action import RunAction, enabled
 from pbm.gui.settings_view import SettingsTab
 from pbm.gui.setup_action import SetupAction
 from pbm.gui.tasks import QUIT_WAIT, Background, Task
-from pbm.gui.widgets import message, named
+from pbm.gui.widgets import message, named, tabular_digits
 from pbm.status import Monitor
 
 REFRESH_SECONDS = 1
@@ -80,11 +80,12 @@ class MainWindow(QMainWindow):
         self.backup_list = BackupList(self.refresh, runner)
         self.backup_list.selected.connect(self.select_backup)
         content = QWidget()
-        row.addWidget(self.backup_list.beside(content))
+        self.callout = SetupBanner(self.setup)   # with the first-launch screen
+        self.callout.welcome.add_backup = self.backup_list.create
+        row.addWidget(self.callout.welcome.around(self.backup_list.beside(content)))
         column = QVBoxLayout(content)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        self.callout = SetupBanner(self.setup.offer)
         column.addWidget(self.callout)
         column.addWidget(pane_bar(self))
         self.tabs = QStackedWidget()
@@ -93,7 +94,7 @@ class MainWindow(QMainWindow):
         column.addWidget(self.tabs)
         self.setCentralWidget(central)
         self.tabs.currentChanged.connect(self.tab_changed)
-        self.statusBar().showMessage("Reading the backup's status…")
+        tabular_digits(self.statusBar()).showMessage("Reading the backup's status…")
 
         QGuiApplication.styleHints().colorSchemeChanged.connect(self.restyle)
         app = QGuiApplication.instance()
@@ -157,11 +158,11 @@ class MainWindow(QMainWindow):
         self.snapshot = snapshot
         self.dashboard.show_status(snapshot.status, snapshot.taken, snapshot.setup)
         self.show_snapshot(snapshot)
-        status = snapshot.status
-        read = (f"read {status.bytes_read:,} new log bytes" if status.bytes_read
-                else "no new log lines")
-        self.statusBar().showMessage(f"Updated {snapshot.taken:%H:%M:%S} · {read} · refreshes "
-                                     f"every {self.timer.interval() // 1000} s")
+        bytes_read = snapshot.status.bytes_read
+        read = f"read {bytes_read:,} new log bytes" if bytes_read else "no new log lines"
+        last = f"last check {snapshot.last_check:%H:%M}" if snapshot.last_check else "no check yet"
+        self.statusBar().showMessage(f"Updated {snapshot.taken:%H:%M:%S} · {read} · {last}, "
+                                     f"every {config.INTERVAL_MINUTES} minutes")
 
     def show_snapshot(self, snapshot: Snapshot) -> None:
         self.dashboard.show_actions(snapshot.cfg, snapshot.status)
@@ -170,7 +171,7 @@ class MainWindow(QMainWindow):
         self.toolbar_actions["run"].setToolTip(f"Run Backup Now: {why}")
         update_toolbar(self, snapshot)
         self.backup_list.show_snapshot(snapshot)
-        self.callout.update_setup(snapshot.setup)
+        self.callout.update_setup(snapshot.setup, snapshot.script, bool(snapshot.backups))
         primary = snapshot.backups[0] if snapshot.backups else None
         self.app_settings.view.show_config(primary.cfg if primary else snapshot.cfg,
                                            primary.status if primary else snapshot.status,
@@ -187,7 +188,7 @@ class MainWindow(QMainWindow):
 
     def wait(self) -> None:
         while True:
-            for busy in (self.checks, self.settings, self.logs, self.doing,
+            for busy in (self.checks, self.settings, self.logs, self.doing, self.setup.finisher,
                          *self.backup_list.workers, *self.dashboard.workers,
                          *self.app_settings.workers):
                 busy.wait()
@@ -214,7 +215,6 @@ class MainWindow(QMainWindow):
     def run_backup(self) -> None:
         if self.snapshot is not None:
             self.run_action.start(self.snapshot.cfg)
-
 
     def closeEvent(self, event) -> None:
         self.timer.stop()

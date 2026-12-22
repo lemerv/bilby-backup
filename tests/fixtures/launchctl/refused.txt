@@ -1,16 +1,16 @@
-gui/501/local.photos-backup.job = {
+gui/501/io.github.lemerv.bilby-backup.job = {
 	active count = 0
 	path = (submitted by smd.52671)
 	type = Submitted
 	managed_by = com.apple.xpc.ServiceManagement
 	state = not running
 
-	program identifier = Contents/MacOS/Photos Backup (mode: 2)
-	parent bundle identifier = local.photos-backup
+	program identifier = Contents/MacOS/Bilby Backup (mode: 2)
+	parent bundle identifier = io.github.lemerv.bilby-backup
 	parent bundle version = 0.1.0
 	BTM uuid = EEEEEEEE-0000-4000-8000-000000000005
 	arguments = {
-		Photos Backup
+		Bilby Backup
 		--backup
 		/usr/bin/lockf
 		-k
@@ -18,7 +18,7 @@ gui/501/local.photos-backup.job = {
 		0
 		/Users/me/.local/share/osxphotos/backup.lock
 		/bin/bash
-		/Users/me/Applications/Photos Backup.app/Contents/Resources/osxphotos-backup.sh
+		/Users/me/Applications/Bilby Backup.app/Contents/Resources/osxphotos-backup.sh
 	}
 
 	stdout path = /Users/me/Library/Logs/osxphotos-backup/launchd.stdout.log
@@ -33,7 +33,7 @@ gui/501/local.photos-backup.job = {
 
 	environment = {
 		OSLogRateLimit => 64
-		XPC_SERVICE_NAME => local.photos-backup.job
+		XPC_SERVICE_NAME => io.github.lemerv.bilby-backup.job
 	}
 
 	LWCR = {
@@ -60,7 +60,7 @@ gui/501/local.photos-backup.job = {
 		type = resource
 		state = active
 		active count = 1
-		name = local.photos-backup.job
+		name = io.github.lemerv.bilby-backup.job
 	}
 
 	jetsam coalition = {
@@ -68,7 +68,7 @@ gui/501/local.photos-backup.job = {
 		type = jetsam
 		state = active
 		active count = 1
-		name = local.photos-backup.job
+		name = io.github.lemerv.bilby-backup.job
 	}
 
 	spawn type = daemon (3)

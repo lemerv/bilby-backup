@@ -69,7 +69,7 @@ def test_check_allows_when_idle_and_asks_when_todays_marker_is_there(backup):
     plain = controls.check(idle, marker.read(backup.state / "none"), TODAY)
     assert plain.allowed and plain.confirm is None
     todays = controls.check(idle, marker.read(backup.marker("2026-11-08")), TODAY)
-    assert todays.allowed and "stop at once" in todays.confirm
+    assert todays.allowed and "already succeeded" in todays.confirm
     yesterdays = controls.check(idle, marker.read(backup.marker("2026-11-07")), TODAY)
     assert yesterdays.confirm is None
 
@@ -107,12 +107,13 @@ def test_kickstart_command_and_never_minus_k(backup):
     runner = Launchctl("idle.txt")
     controls.kickstart(cfg, runner=runner, now=TODAY)
     kick = runner.commands[-1]
-    assert kick == [cfg.launchctl, "kickstart", f"gui/{cfg.uid}/local.photos-backup.job"]
+    assert kick == [cfg.launchctl, "kickstart", f"gui/{cfg.uid}/io.github.lemerv.bilby-backup.job"]
     assert "-k" not in kick and "-p" not in kick
     assert [c[1] for c in runner.commands] == ["print", "kickstart"]   # checked just before
 
 
 def test_kickstart_is_refused_while_running(backup):
+    backup.active()                                        # this backup is the one running
     runner = Launchctl("running.txt")
     with pytest.raises(PbmError, match="running now"):
         controls.kickstart(config.load(), runner=runner, now=TODAY)
@@ -149,29 +150,21 @@ def test_supported_repeat_question(backup):
     cfg.script.write_text(config.SCRIPT_SOURCE.read_text())
     backup.marker("2026-11-08")
     verdict = controls.preflight(cfg, Launchctl("idle.txt"), TODAY)
-    assert verdict.allowed and verdict.run_again
+    assert verdict.allowed
     assert "will back up again" in verdict.confirm
     assert "only new or changed photos" in verdict.confirm and "8½ minutes" in verdict.confirm
-    # A downgrade is detected by the background preflight even with an old cfg.
-    cfg.script.write_text("# old script\n")
-    verdict = controls.preflight(cfg, Launchctl("idle.txt"), TODAY)
-    assert not verdict.run_again and "will stop at once" in verdict.confirm
-    assert "Installing the update" in verdict.confirm
 
 
-@pytest.mark.parametrize("supported", [False, True])
 @pytest.mark.parametrize("marked", [False, True])
-def test_request_written_atomically_before_launch(backup, supported, marked):
+def test_request_written_atomically_before_launch(backup, marked):
     cfg = config.load()
-    if supported:
-        cfg.script.write_text(config.SCRIPT_SOURCE.read_text())
     if marked:
         backup.marker("2026-11-08")
     recorded = Launchctl("idle.txt")
 
     def runner(command, timeout, on_timeout, **kw):
         if command[1] == "kickstart":
-            expected = f"kind=run-again\nrequested={int(TODAY.timestamp())}\n"
+            expected = f"kind=run-again\nrequested={int(TODAY.timestamp())}\nbackup=main\n"
             assert cfg.run_now.read_text() == expected
             assert cfg.run_now.stat().st_mode & 0o777 == 0o600
             assert not list(cfg.run_now.parent.glob(f".{cfg.run_now.name}.*"))
@@ -331,13 +324,9 @@ def test_stop_rejects_pid_reuse_and_a_different_run_since_confirmation(backup):
     assert newer != record
 
 
-def test_stop_needs_installed_support_and_reports_signal_failure(backup):
+def test_stop_reports_signal_failure(backup):
     cfg = config.load()
     record = stop_record(cfg)
-    cfg.script.write_text('STOP_AND_PAUSE=no\n')
-    with pytest.raises(PbmError, match='Install the update'):
-        controls.stop_preflight(cfg, StopRunner(cfg), TODAY)
-    cfg.script.write_text(config.SCRIPT_SOURCE.read_text())
 
     def denied(*args):
         raise PermissionError('denied')

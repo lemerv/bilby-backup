@@ -1,20 +1,20 @@
 # Setting it all up on a new Mac
 
-How to set up Photos Backup on another Mac: the app, its external script and scheduled job, and every backup’s export database. Rewritten for Phase 6 on 2026-11-13; none of it has been run on a second Mac yet, so check each step as you go and fix this page if anything differs.
+How to set up Bilby Backup on another Mac: the app, its external script and scheduled job, and every backup’s export database. Rewritten for Phase 6 on 2026-11-13; none of it has been run on a second Mac yet, so check each step as you go and fix this page if anything differs.
 
 ## What lives where
 
 | Piece | Where it lives on the old Mac | Where its safe copy is |
 |-------|-----------------|---------------------|
 | The exported photos | iCloud Drive, `# Pictures/iCloud Photos Export`, unless the settings' `destination=` names another folder (Phase 7) | iCloud, and any backup you keep of iCloud Drive; a drive or share of your own if you moved the export there |
-| The app, with the job inside | `~/Applications/Photos Backup.app` | Rebuilt from this repo by `pbm install-app` ([src/pbm/backup_system/](../src/pbm/backup_system/) holds the script; `config.job_plist` builds the job) |
-| The installed script | `~/Library/Application Support/Photos Backup/osxphotos-backup.sh` | Installed from this repo, outside the signed bundle |
-| Backup options, schedule and export folder | `~/.local/share/osxphotos/backup-settings` | Copy it by hand if wanted (check its `destination=` exists on the new Mac). Setting up writes the defaults when there's none |
-| The export database | `~/.local/share/osxphotos/.osxphotos_export.db` (and `-wal`, `-shm`) | **Nowhere else.** Copy it across by hand (below) |
+| The app, with the job inside | `~/Applications/Bilby Backup.app` | Rebuilt from this repo by `pbm install-app` ([src/pbm/backup_system/](../src/pbm/backup_system/) holds the script; `config.job_plist` builds the job) |
+| The installed script | `~/Library/Application Support/Bilby Backup/bilby-backup.sh` | Installed from this repo, outside the signed bundle |
+| Backup options, schedule and export folder | `~/Library/Application Support/Bilby Backup/backup-settings` | Copy it by hand if wanted (check its `destination=` exists on the new Mac). Setting up writes the defaults when there's none |
+| The export database | `~/Library/Application Support/Bilby Backup/export.db` (and `-wal`, `-shm`) | **Nowhere else.** Copy it across by hand (below) |
 | This app's code | this repo | GitHub |
 
 **Phase 8:** every added backup has its own settings and export database under
-`~/.local/share/osxphotos/backups/<id>/`. While the job is idle, copy each database and
+`~/Library/Application Support/Bilby Backup/backups/<id>/`. While the job is idle, copy each database and
 any `-wal` / `-shm` siblings, plus its settings, keeping these IDs and folder paths.
 Migrate each database to the new Photos library separately using step 5 below with that
 database’s path. Check every destination exists and matches its intended drive. Copy
@@ -33,8 +33,8 @@ osxphotos tracks photos by the Photos library's own IDs, which needn't be the sa
 
 ## On the old Mac, before moving
 
-1. Wait until no backup is running: the app's Dashboard shows it isn't, or `launchctl print gui/$(id -u)/local.photos-backup.job` shows `state = not running`. The export database mustn't be copied mid-export.
-2. Copy `~/.local/share/osxphotos/.osxphotos_export.db` (and the `-wal` and `-shm` files beside it, if they're there) somewhere the new Mac can reach: iCloud Drive, a NAS or a USB drive.
+1. Wait until no backup is running: the app's Dashboard shows it isn't, or `launchctl print gui/$(id -u)/io.github.lemerv.bilby-backup.job` shows `state = not running`. The export database mustn't be copied mid-export.
+2. Copy `~/Library/Application Support/Bilby Backup/export.db` (and the `-wal` and `-shm` files beside it, if they're there) somewhere the new Mac can reach: iCloud Drive, a NAS or a USB drive.
 3. Push this repo: `git push`.
 
 ## On the new Mac
@@ -70,17 +70,17 @@ osxphotos tracks photos by the Photos library's own IDs, which needn't be the sa
 4. **The export database.** Make its folder, then put the database from the old Mac (and its `-wal` and `-shm`, if any) into it:
 
    ```sh
-   mkdir -p ~/.local/share/osxphotos
+   mkdir -p ~/"Library/Application Support/Bilby Backup"
    ```
 
 5. **Migrate the export database to the new library,** first as a dry run, then for real if the matches look right (nearly every photo matched):
 
    ```sh
-   osxphotos exportdb --migrate-photos-library ~/Pictures/"Photos Library.photoslibrary" --dry-run ~/.local/share/osxphotos/.osxphotos_export.db
+   osxphotos exportdb --migrate-photos-library ~/Pictures/"Photos Library.photoslibrary" --dry-run ~/"Library/Application Support/Bilby Backup/export.db"
    ```
 
    ```sh
-   osxphotos exportdb --migrate-photos-library ~/Pictures/"Photos Library.photoslibrary" ~/.local/share/osxphotos/.osxphotos_export.db
+   osxphotos exportdb --migrate-photos-library ~/Pictures/"Photos Library.photoslibrary" ~/"Library/Application Support/Bilby Backup/export.db"
    ```
 
    If the library is somewhere else, use its path instead.
@@ -90,7 +90,7 @@ osxphotos tracks photos by the Photos library's own IDs, which needn't be the sa
    Make it in a temporary folder:
 
    ```sh
-   cd "$(mktemp -d)" && printf '[req]\ndistinguished_name = dn\nx509_extensions = ext\nprompt = no\n[dn]\nCN = Photos Backup Local Signing\n[ext]\nbasicConstraints = critical,CA:false\nkeyUsage = critical,digitalSignature\nextendedKeyUsage = critical,codeSigning\n' > cert.cnf && /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config cert.cnf -keyout key.pem -out cert.pem && /usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -name "Photos Backup Local Signing" -passout pass:pbm -out cert.p12 && pwd
+   cd "$(mktemp -d)" && printf '[req]\ndistinguished_name = dn\nx509_extensions = ext\nprompt = no\n[dn]\nCN = Bilby Backup Local Signing\n[ext]\nbasicConstraints = critical,CA:false\nkeyUsage = critical,digitalSignature\nextendedKeyUsage = critical,codeSigning\n' > cert.cnf && /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config cert.cnf -keyout key.pem -out cert.pem && /usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -name "Bilby Backup Local Signing" -passout pass:pbm -out cert.p12 && pwd
    ```
 
    Put it in the login keychain, letting codesign use it:
@@ -115,7 +115,7 @@ osxphotos tracks photos by the Photos library's own IDs, which needn't be the sa
    rm -rf "$(pwd)" && cd ~
    ```
 
-   The list should show `"Photos Backup Local Signing"` as a valid identity. It lasts 10 years. Tried 2026-11-13 up to the trust step in a throwaway keychain (LibreSSL 3.3.6): the signed requirement is `identifier "…" and certificate leaf = H"…"`, the same for every build signed with it.
+   The list should show `"Bilby Backup Local Signing"` as a valid identity. It lasts 10 years. Tried 2026-11-13 up to the trust step in a throwaway keychain (LibreSSL 3.3.6): the signed requirement is `identifier "…" and certificate leaf = H"…"`, the same for every build signed with it.
 
 7. **The app and the backup.**
 
@@ -123,11 +123,11 @@ osxphotos tracks photos by the Photos library's own IDs, which needn't be the sa
    cd ~/VSCode/bilby-backup && /opt/homebrew/bin/python3.13 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/pbm install-app
    ```
 
-   It builds `~/Applications/Photos Backup.app`, shows what it will install and asks first. Then it asks whether to set up the backup: that writes the default settings if there are none and registers the job (the same 15-minute schedule, lock, logs and state folder as before). The first run comes within 15 minutes. If macOS asks to allow Photos Backup in Login Items, allow it (the app's Dashboard has a button for that). You can also say no and set it up later from the app's Dashboard.
+   It builds `~/Applications/Bilby Backup.app`, shows what it will install and asks first. Then it asks whether to set up the backup: that writes the default settings if there are none and registers the job (the same 15-minute schedule, lock, logs and state folder as before). The first run comes within 15 minutes. If macOS asks to allow Bilby Backup in Login Items, allow it (the app's Dashboard has a button for that). You can also say no and set it up later from the app's Dashboard.
 
 8. **Open the app** from `~/Applications` and drag it to the Dock.
 
-9. **Watch the first run** in the app. If the database was migrated well, it should export only what's new since the old Mac's last run, not the whole library. **macOS asks for Photos access for Photos Backup** (the job runs through the app’s launcher): choose Allow All Photos. The run waits for the answer. Note here what was asked.
+9. **Watch the first run** in the app. If the database was migrated well, it should export only what's new since the old Mac's last run, not the whole library. **macOS asks for Photos access for Bilby Backup** (the job runs through the app’s launcher): choose Allow All Photos. The run waits for the answer. Note here what was asked.
 
 ## Folder backups (Phase 11)
 

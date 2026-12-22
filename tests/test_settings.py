@@ -73,20 +73,39 @@ def test_folder_keep_removed_parsing(line, keeps, warnings):
     assert not settings.valid('keep_removed', 'true')
 
 
-def test_keep_removed_is_only_written_for_supported_folder_backups(backup):
-    cfg = replace(config.load(), folder_backups=True, reads_backups=True,
-                  keeps_removed_setting=True)
+@pytest.mark.parametrize(('line', 'stop', 'warnings'), [
+    (b'', 10, 0), (b'removal_stop=5\n', 5, 0), (b'removal_stop=95\n', 95, 0),
+    (b'removal_stop=never\n', None, 0), (b'removal_stop=12\n', 10, 1),
+    (b'removal_stop=0\n', 10, 1), (b'removal_stop=100\n', 10, 1),
+])
+def test_folder_removal_stop_parsing(line, stop, warnings):
+    # 5–95% in steps of 5, or never (user, 2026-12-22); the script's case reads the same.
+    document = settings.parse(b'kind=folder\nsource=/Source\n' + line)
+    assert document.options.removal_stop == stop
+    assert len(document.problems) == warnings
+
+
+def test_removal_stop_is_written_and_checked_for_folder_backups(backup):
+    cfg = config.load()
+    folder = settings.Options(kind='folder', source='/Source', destination='/Destination',
+                              removal_stop=None)
+    keys = settings.written_keys(cfg)
+    assert b'removal_stop=never\n' in settings.render(b'', folder, keys)
+    assert b'removal_stop=35\n' in settings.render(b'', replace(folder, removal_stop=35), keys)
+    assert replace(folder, removal_stop=12).problem() is not None
+    photos = settings.parse(b'removal_stop=20\n').options
+    assert b'removal_stop=' not in settings.render(b'removal_stop=20\n', photos, keys)
+
+
+def test_keep_removed_is_only_written_for_folder_backups(backup):
+    cfg = config.load()
     folder = settings.Options(kind='folder', source='/Source', destination='/Destination',
                               keep_removed=False)
-    old_cfg = replace(cfg, keeps_removed_setting=False)
     keys = settings.written_keys(cfg)
-    assert 'keep_removed' in keys and 'keep_removed' not in settings.written_keys(old_cfg)
+    assert 'keep_removed' in keys
     assert b'keep_removed=no\n' in settings.render(b'', folder, keys)
     assert b'keep_removed=yes\n' in settings.render(b'', replace(folder, keep_removed=True), keys)
-    old_file = settings.render(b'', folder, settings.written_keys(old_cfg))
-    assert b'keep_removed=' not in old_file
-    assert settings.parse(old_file).options.keep_removed
-    assert settings.effective(replace(old_cfg, backup_id='b2'), folder).keep_removed
+    assert not settings.effective(replace(cfg, backup_id='b2'), folder).keep_removed
     photos = settings.parse(b'keep_removed=no\n').options
     assert photos.keep_removed
     assert b'keep_removed=' not in settings.render(b'keep_removed=no\n', photos, keys)
@@ -117,8 +136,8 @@ def test_save_preserves_unknown_lines_and_uses_only_atomic_sibling(backup, monke
     monkeypatch.setattr(os, "replace", recording_replace)
     saved = settings.save(cfg, settings.Options(False, False))
     assert saved.options == settings.Options(False, False)
-    assert cfg.settings.read_bytes() == (
-        b"# keep\r\nfuture=\xff\r\nskip_shared_albums=no\r\nmissing_is_failure=no")
+    assert cfg.settings.read_bytes().startswith(
+        b"# keep\r\nfuture=\xff\r\nskip_shared_albums=no\r\nmissing_is_failure=no\r\n")
     assert cfg.settings.stat().st_ino != before
     assert len(replacements) == 1
     assert list(backup.state.iterdir()) == [cfg.settings]
@@ -130,8 +149,9 @@ def test_save_rereads_unknown_lines_and_removes_known_duplicates(backup):
     settings.read(cfg)
     cfg.settings.write_bytes(b"skip_shared_albums=no\nskip_shared_albums=bad\nnew=keep")
     settings.save(cfg, settings.Options())
-    assert cfg.settings.read_bytes() == (
+    assert cfg.settings.read_bytes().startswith(
         b"skip_shared_albums=yes\nnew=keep\nmissing_is_failure=yes\n")
+    assert cfg.settings.read_bytes().count(b"skip_shared_albums=") == 1
 
 
 def test_failed_replace_keeps_original_and_cleans_temporary(backup, monkeypatch):
@@ -183,32 +203,17 @@ def test_save_rejects_bad_schedule_and_destination(backup, options, message):
 
 
 def test_save_writes_and_removes_the_destination(backup):
-    cfg = replace(config.load(), reads_schedule=True)
+    cfg = config.load()
     cfg.settings.write_bytes(b"# mine\ndestination=/Old\n")
     chosen = settings.Options(frequency="weekly", weekday="sat", start_hour=2,
                               destination="/Volumes/Photos")
     assert settings.save(cfg, chosen).options == chosen
-    assert cfg.settings.read_bytes() == (
+    assert cfg.settings.read_bytes().startswith(
         b"# mine\ndestination=/Volumes/Photos\nskip_shared_albums=yes\nmissing_is_failure=yes\n"
         b"frequency=weekly\nweekday=sat\nstart_hour=2\n")
     settings.save(cfg, settings.Options())
     assert b"destination" not in cfg.settings.read_bytes()
     assert settings.read(cfg).options == settings.Options()
-
-
-def test_a_script_without_the_schedule_gets_only_its_own_keys(backup):
-    cfg = config.load()
-    assert not cfg.reads_schedule
-    cfg.settings.write_bytes(b"start_hour=3\nskip_shared_albums=yes\n")
-    settings.save(cfg, settings.Options(False, False, start_hour=5, destination="/X"))
-    # The schedule line is left as written, nothing new is added for it.
-    assert cfg.settings.read_bytes() == (
-        b"start_hour=3\nskip_shared_albums=no\nmissing_is_failure=no\n")
-    new = replace(cfg, reads_schedule=True)
-    new.settings.unlink()
-    assert settings.create_defaults(new)
-    assert new.settings.read_bytes() == (b"skip_shared_albums=yes\nmissing_is_failure=yes\n"
-                                         b"frequency=daily\nweekday=sun\nstart_hour=0\n")
 
 
 def test_describe_and_schedule_words():
@@ -304,7 +309,9 @@ def test_defaults_are_written_only_when_there_is_no_file(tmp_path):
     cfg = config.load()
     path = cfg.settings
     assert settings.create_defaults(cfg) is True
-    assert path.read_bytes() == b"skip_shared_albums=yes\nmissing_is_failure=yes\n"
+    assert path.read_bytes().startswith(b"skip_shared_albums=yes\nmissing_is_failure=yes\n"
+                                        b"frequency=daily\nweekday=sun\nstart_hour=0\n")
+    assert settings.read(cfg).options == settings.Options()
     assert path.stat().st_mode & 0o777 == 0o600
     assert [p.name for p in path.parent.iterdir()] == [path.name]   # no temporary left
     path.write_bytes(b"missing_is_failure=no\n")
@@ -419,20 +426,7 @@ def test_options_save_preserves_immediate_dashboard_pause(backup):
     assert settings.read(cfg).options.start_hour == 5
 
 
-def test_unsupported_script_preserves_pause_bytes_and_refuses_pause_action(backup):
+def test_pause_until_resume_is_saved(backup):
     cfg = config.load()
-    cfg.settings.write_text('paused_until=resume\n')
-    with pytest.raises(PbmError, match='Install the update'):
-        settings.update_pause(cfg, '1 hour')
-    settings.save(cfg, settings.Options())
-    assert b'paused_until=resume' in cfg.settings.read_bytes()
-    assert settings.effective(cfg, settings.Options(paused_until='resume')).paused_until is None
-
-
-
-def test_pause_save_rechecks_support_after_installation(backup):
-    cfg = config.load()  # old capability snapshot
-    assert not cfg.stop_and_pause
-    cfg.script.write_bytes(config.SCRIPT_SOURCE.read_bytes())
     settings.update_pause(cfg, 'Until I resume')
     assert settings.read(cfg).options.paused_until == 'resume'

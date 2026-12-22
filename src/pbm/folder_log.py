@@ -22,6 +22,7 @@ SETTINGS = re.compile(
     r'frequency=(?P<frequency>daily|weekly), weekday=(?P<weekday>mon|tue|wed|thu|fri|sat|sun), '
     r'start_hour=(?P<start_hour>[0-9]|1[0-9]|2[0-3])'
     r'(?:, keep_removed=(?P<keep_removed>yes|no))?'
+    r'(?:, removal_stop=(?P<removal_stop>5|[1-9][05]|never))?'
     r'(?:, paused_until=(?P<paused_until>resume|[0-9-]{10} [0-9:]{5}))?'
     r', destination=(?P<destination>/.*)$')
 COUNTS = re.compile(r'([a-z]+)=([0-9]{1,18})(?= |$)')

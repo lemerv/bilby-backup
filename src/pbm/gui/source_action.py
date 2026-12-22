@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 from pbm import service, settings
 from pbm.core import run
 from pbm.gui.tasks import Background
-from pbm.gui.widgets import message
+from pbm.gui.widgets import message, Popup
 from pbm.text import folder_retention_text, size_text
 
 
@@ -34,48 +34,37 @@ class SourceAction:
                               lambda task: self.checked(task, bool(current), keep_removed))
 
     def checked(self, task, changing=False, keep_removed=True):
+        # Picking the folder is the choice (user, 2026-12-22): a first source
+        # is asked about only with a warning; a changed one asks once whether
+        # it was moved or is a different folder.
         found = task.result
         if task.error or found.problem:
             self.asked = message(self.parent, 'Cannot use this source', task.error or found.problem)
             self.asked.exec()
             self.asked = None
             return
+        if not changing and not found.warning:
+            self.chosen(found)
+            return
         detail = (f'{settings.folder_text(found.path)}\n{found.volume.title()} · '
-                  f'{size_text(found.bytes)} · {found.files:,} files\n'
-                  'Includes hidden files. The source is read only by the backup.')
+                  f'{size_text(found.bytes)} · {found.files:,} files')
         if found.warning:
             detail += '\n\n' + found.warning
-        retention = folder_retention_text(keep_removed) + (
-            ' The removal stop still applies.' if keep_removed else
-            ' The removal stop still pauses large deletions, but not overwrites.')
         if changing:
-            detail += ('\n\nIf you moved the source, the next run compares it with the existing '
-                       'copy. For a different source, use a new destination for a fresh copy. '
-                       + retention)
-        box = QMessageBox(QMessageBox.Icon.Question, 'Choose source folder', detail,
-                          QMessageBox.StandardButton.Cancel, self.parent)
-        go = box.addButton('Use This Source', QMessageBox.ButtonRole.AcceptRole)
-        different = None
-        if changing:
-            go.setText("I've Moved the Source Here")
-            different = box.addButton('Use a Different Source', QMessageBox.ButtonRole.AcceptRole)
+            detail += ('\n\nIf you moved the source folder here, the next run compares it with '
+                       'the existing copy. If it is a different folder, the next run makes the '
+                       'copy match it. ' + folder_retention_text(keep_removed)
+                       + ' For a separate copy, choose a new destination instead.')
+        box = Popup(QMessageBox.Icon.Question, 'Choose source folder',
+                    'Use this source folder?', QMessageBox.StandardButton.Cancel, self.parent)
+        box.setInformativeText(detail)
+        go = box.addButton("I've Moved the Source Here" if changing else 'Use This Source',
+                           QMessageBox.ButtonRole.AcceptRole)
+        different = (box.addButton('Use a Different Source', QMessageBox.ButtonRole.AcceptRole)
+                     if changing else None)
         box.setDefaultButton(QMessageBox.StandardButton.Cancel)
         self.asked = box
         box.exec()
         self.asked = None
-        clicked = box.clickedButton()
-        if different is not None and clicked is different:
-            box = QMessageBox(QMessageBox.Icon.Warning, 'Use a different source?',
-                              'The next run compares the new source with its named mirror. '
-                              f'{retention} '
-                              'Choose a new destination in Settings if you want a fresh copy.',
-                              QMessageBox.StandardButton.Cancel, self.parent)
-            confirm = box.addButton('Use This Source', QMessageBox.ButtonRole.AcceptRole)
-            box.setDefaultButton(QMessageBox.StandardButton.Cancel)
-            self.asked = box
-            box.exec()
-            self.asked = None
-            if box.clickedButton() is confirm:
-                self.chosen(found)
-        elif clicked is go:
+        if box.clickedButton() in (go, different):
             self.chosen(found)

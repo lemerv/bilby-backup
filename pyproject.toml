@@ -3,9 +3,9 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "photos-backup-monitor"
-version = "0.2.0"
-description = "Monitors the osxphotos backup of Apple Photos run by launchd."
+name = "bilby-backup"
+version = "0.2.10"
+description = "Bilby Backup: backs up your Apple Photos library and shows what the backup is doing."
 requires-python = ">=3.12"
 # Lower bounds are the versions in use. Everything else is the standard library.
 dependencies = [
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "mypy"]
+dev = ["pytest", "ruff", "mypy", "pip-tools"]   # pip-tools: requirements-app.txt
 
 [project.scripts]
 pbm = "pbm.__main__:main"
@@ -22,7 +22,8 @@ pbm = "pbm.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pbm = ["gui/indicators/*.svg"]
+# The script and icons too: an installed pbm (the app bundle) has nothing else.
+pbm = ["gui/indicators/*.svg", "backup_system/*.sh", "app_icons/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

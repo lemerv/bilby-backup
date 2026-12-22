@@ -10,7 +10,7 @@ from test_backup_script import (DEST, REQUEST_NOW, REQUEST_SECONDS, SUMMARY, req
 def extra(root, identifier='b2', *, enabled=True, removed=False, marker=None, request=None,
           destination=None, other=''):
     home = root / 'home'
-    state = home / '.local/share/osxphotos/backups' / identifier
+    state = home / 'Library/Application Support/Bilby Backup/backups' / identifier
     state.mkdir(parents=True, exist_ok=True)
     folder = destination or root / f'export-{identifier}'
     if destination is None:
@@ -31,12 +31,12 @@ def called(root, n):
 
 def test_main_migration_uses_identical_command_and_paths(tmp_path):
     _, _, args, state = run_script(tmp_path)
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup'
     report = str(next(logs.glob('backup-*.log')).with_suffix('.csv'))
     # Phase 9: the same options as before (the sidecar ones now from settings,
     # in a new order), plus the report beside the log.
     assert args == ['export', str(tmp_path / 'home' / DEST), '--exportdb',
-                    str(state / '.osxphotos_export.db'), '--filename',
+                    str(state / 'export.db'), '--filename',
                     '{created.strftime,%Y-%m-%d_%H-%M-%S}_{original_name}', '--update',
                     '--ignore-signature', '--download-missing', '--use-photokit', '--not-hidden',
                     '--sidecar', 'xmp', '--album-keyword', '--person-keyword',
@@ -59,7 +59,7 @@ def test_one_failure_does_not_stop_another_and_results_stay_separate(tmp_path):
     assert called(tmp_path, 1)[1] == str(folder)
     assert b.joinpath('last-successful-backup').read_text() == '2026-11-13 00:00'
     assert main.joinpath('last-successful-backup').read_text() == REQUEST_NOW + '\n'
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup/b2'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup/b2'
     assert 'exit code: 1' in next(logs.glob('*')).read_text()
 
 
@@ -137,7 +137,7 @@ def test_off_removed_bad_ids_and_nonregular_settings_are_skipped(tmp_path):
     # A removed backup never runs, even for a request, which is left alone.
     assert removed.joinpath('run-now').exists()
     assert not off.joinpath('last-successful-backup').exists()
-    assert not (tmp_path / 'home/Library/Logs/osxphotos-backup/b2').exists()
+    assert not (tmp_path / 'home/Library/Logs/Bilby Backup/b2').exists()
 
 
 def test_a_deleted_backups_record_is_skipped_without_a_warning(tmp_path):
@@ -148,7 +148,25 @@ def test_a_deleted_backups_record_is_skipped_without_a_warning(tmp_path):
     result, _, _, _ = run_script(tmp_path, now=REQUEST_NOW)
     assert result.returncode == 0 and result.stderr == ''
     assert not (tmp_path / 'stub/args.2').exists()
-    assert not (tmp_path / 'home/Library/Logs/osxphotos-backup/b3').exists()
+    assert not (tmp_path / 'home/Library/Logs/Bilby Backup/b3').exists()
+
+
+def test_main_as_a_removed_record_is_skipped_quietly_and_others_run(tmp_path):
+    # First launch since 2026-12-22: main holds only the removed record, and
+    # the first backup is an added one. Main leaves nothing at all: no log,
+    # no warning, no marker, no destination-unavailable, no failed attempts.
+    from pbm import settings
+    extra(tmp_path, 'b2')
+    result, _, _, _ = run_script(tmp_path, raw=settings.DELETED_RECORD, dest=False)
+    main = tmp_path / 'home/Library/Application Support/Bilby Backup'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup'
+    assert result.returncode == 0 and result.stderr == ''
+    assert called(tmp_path, 1)[:1] == ['export'] and not (tmp_path / 'stub/args.2').exists()
+    assert (main / 'backup-settings').read_bytes() == settings.DELETED_RECORD
+    for name in ('last-successful-backup', 'destination-unavailable', 'failed-attempts'):
+        assert not (main / name).exists()
+    assert not list(logs.glob('backup-*.log')) and list((logs / 'b2').glob('backup-*.log'))
+    assert (main / 'backups/b2/last-successful-backup').exists()
 
 
 # Phase 9c: an off backup runs once for a Run Backup Now request, never on schedule.
@@ -162,7 +180,7 @@ def test_off_backup_with_a_request_runs_once_first_as_an_ordinary_requested_run(
     assert not (tmp_path / 'stub/args.3').exists()
     assert not b.joinpath('run-now').exists()
     assert b.joinpath('last-successful-backup').read_text() == REQUEST_NOW + '\n'
-    log = next((tmp_path / 'home/Library/Logs/osxphotos-backup/b2').glob('backup-*.log'))
+    log = next((tmp_path / 'home/Library/Logs/Bilby Backup/b2').glob('backup-*.log'))
     text = log.read_text()
     assert 'Backup: b2 Backup b2\n' in text
     assert 'Requested: Run Backup Now at 2026-11-14 10:00:00\n' in text
@@ -180,8 +198,8 @@ def test_off_backup_without_a_valid_request_never_runs(tmp_path):
     assert called(tmp_path, 1)[1] == str(tmp_path / 'home' / DEST)
     # Not a member, so not handled: the expired request isn't touched.
     assert b.joinpath('run-now').exists()
-    assert not (tmp_path / 'home/Library/Logs/osxphotos-backup/b2').exists()
-    assert not (tmp_path / 'home/Library/Logs/osxphotos-backup/b3').exists()
+    assert not (tmp_path / 'home/Library/Logs/Bilby Backup/b2').exists()
+    assert not (tmp_path / 'home/Library/Logs/Bilby Backup/b3').exists()
 
 
 def test_off_backup_runs_even_with_this_periods_success(tmp_path):
@@ -219,7 +237,7 @@ def test_off_backup_unavailable_logs_on_every_request_and_writes_no_marker(tmp_p
     b, _ = extra(tmp_path, 'b2', enabled=False, destination=tmp_path / 'unplugged',
                  request=request_text())
     run_script(tmp_path, now=REQUEST_NOW)
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup/b2'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup/b2'
     assert len(list(logs.glob('*.log'))) == 1
     extra(tmp_path, 'b2', enabled=False, destination=tmp_path / 'unplugged',
           request=request_text())
@@ -262,7 +280,7 @@ def test_wrong_drive_uuid_never_exports_and_logs_once_a_day(tmp_path):
     b, _ = extra(tmp_path, other='volume_uuid=RIGHT-UUID\n')
     run_script(tmp_path, now=REQUEST_NOW, disk_uuid='WRONG-UUID')
     assert not b.joinpath('last-successful-backup').exists()
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup/b2'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup/b2'
     text = next(logs.glob('*')).read_text()
     assert 'Destination not available: a different drive is mounted at ' in text
     run_script(tmp_path, now='2026-11-14 10:15', disk_uuid='WRONG-UUID')
@@ -272,10 +290,10 @@ def test_wrong_drive_uuid_never_exports_and_logs_once_a_day(tmp_path):
 
 
 def test_active_record_exists_only_during_export_and_stale_record_is_removed(tmp_path):
-    state = tmp_path / 'home/.local/share/osxphotos'
+    state = tmp_path / 'home/Library/Application Support/Bilby Backup'
     state.mkdir(parents=True)
     (state / 'active').write_text('stale')
-    hook = '/bin/cat "$HOME/.local/share/osxphotos/active" > "$STUB/seen-active"'
+    hook = '/bin/cat "$HOME/Library/Application Support/Bilby Backup/active" > "$STUB/seen-active"'
     run_script(tmp_path, now=REQUEST_NOW, hook=hook)
     seen = (tmp_path / 'stub/seen-active').read_text()
     assert 'backup=main\npid=' in seen
@@ -321,7 +339,7 @@ def test_retry_and_unavailable_files_are_isolated(tmp_path):
                                                (CLEAN, 0)])
     assert result.returncode == 0
     assert 'Retrying after downloading 1 evicted sidecars' in text
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup/b2'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup/b2'
     assert 'Retrying' not in next(logs.glob('*')).read_text()
     assert b.joinpath('last-successful-backup').exists()
     assert main.joinpath('last-successful-backup').exists()

@@ -12,7 +12,7 @@ from pbm.status import Kind
 def window(qapp, backup, monkeypatch):
     from pathlib import Path
     from pbm.gui.main_window import MainWindow
-    script = Path(__file__).resolve().parent.parent / "src/pbm/backup_system/osxphotos-backup.sh"
+    script = Path(__file__).resolve().parent.parent / "src/pbm/backup_system/bilby-backup.sh"
     # Existing window tests also guard the pre-update single-backup experience.
     # The multi-backup window is covered in test_multiple_gui.py.
     raw = script.read_text().replace('BACKUPS_DIR=', '# BACKUPS_DIR=')
@@ -76,7 +76,8 @@ def test_progress_is_hidden_once_the_run_has_ended(window, backup, monkeypatch):
     backup.log("interrupted.log")
     w = window()
     d = w.dashboard
-    assert d.badge.text() == "Interrupted"
+    assert d.badge.text() == "First export not done"   # no success marker here
+    assert d.result_badge.text() == "Interrupted"
     assert d.progress_box.isHidden()
 
 
@@ -119,7 +120,7 @@ def test_schedule_folder_and_unavailable_run_on_the_dashboard(window, backup, mo
         "destination=/Volumes/Photo Drive/Photos Export\n")
     d = window().dashboard
     assert d.badge.text() == "Destination not available"
-    assert "wasn't there (/Volumes/Photo Drive/Photos Export)" in d.detail.text()
+    assert "Waiting for the export folder" in d.detail.text()
     assert d.result_badge.text() == "Destination not available"
     assert d.last_why.text() == "the export folder wasn't there: /Volumes/Photo Drive/Photos Export"
     assert d.plan.text() == "Weekly on Saturday, from 03:00"
@@ -147,7 +148,7 @@ def test_restyle_keeps_the_status(window, backup, monkeypatch):
     backup.log("completed.log")
     w = window()
     w.restyle()
-    assert w.dashboard.badge.text() == "Completed"
+    assert w.dashboard.result_badge.text() == "Completed"
 
 
 # --- Logs and History ------------------------------------------------------------------
@@ -367,35 +368,29 @@ def test_run_backup_now_is_disabled_and_refused_while_running(window, backup, mo
     assert kickstarts(tmp_path) == []
 
 
-def test_run_backup_now_when_idle(window, backup, monkeypatch, tmp_path):
+def test_run_backup_now_when_idle_runs_without_a_question(window, backup, monkeypatch,
+                                                         tmp_path):
+    # The click is the go (user, 2026-12-22).
     backup.launchctl(monkeypatch, "idle.txt")
     backup.log("completed.log")
     w = window()
     assert w.toolbar_actions["run"].isEnabled()
-    seen = answer(w, "Cancel")
-    w.run_backup()
-    w.wait()
-    assert seen[0][0] == "Run the backup now?" and kickstarts(tmp_path) == []
-    answer(w, "Run Backup")
     w.run_backup()
     w.wait()
     target = w.snapshot.cfg.target
-    assert kickstarts(tmp_path) == [f"kickstart {target}"]
+    assert kickstarts(tmp_path) == [f"kickstart {target}"] and w.run_action.asked is None
 
 
-def test_run_backup_now_explains_a_skip_day_first(window, backup, monkeypatch, tmp_path):
+def test_run_backup_now_runs_again_after_this_periods_success(window, backup, monkeypatch,
+                                                             tmp_path):
     from datetime import date
     backup.launchctl(monkeypatch, "idle.txt")
     backup.log("completed.log")
     backup.marker(date.today().isoformat())
-    (backup.root / "backup.sh").write_text("# old installed script\n")
     w = window()
-    seen = answer(w, "Run Anyway")
     w.run_backup()
     w.wait()
-    assert seen[0][0] == "Run the backup anyway?" and "already succeeded" in seen[0][1]
-    assert seen[0][2] == "Cancel" and "Installing the update" in seen[0][1]
-    assert len(kickstarts(tmp_path)) == 1
+    assert len(kickstarts(tmp_path)) == 1 and w.snapshot.cfg.run_now.exists()
 
 
 def test_run_backup_now_reports_a_failure(window, backup, monkeypatch, tmp_path):
@@ -601,37 +596,6 @@ def test_a_failed_save_scrolls_its_callout_into_view(window, backup):
     cfg.settings.rmdir()
 
 
-def test_settings_require_installed_script_support_and_refresh_detects_replacement(window, backup):
-    from test_config import SCRIPT
-    from pbm import config, settings
-
-    script = backup.root / "backup.sh"
-    updated = script.read_bytes()
-    script.write_text(SCRIPT)     # old-style fixture: hard-coded options, no settings reader
-    w = window()
-    editor = w.settings.options
-    assert not editor.skip_shared.isEnabled() and not editor.missing_failure.isEnabled()
-    assert "doesn't use these options yet" in editor.applicability.text()
-    assert "next run" not in editor.applicability.text()
-    editor.dirty = True
-    editor.save()     # the handler must refuse even when called directly
-    w.wait()
-    assert not config.load().settings.exists()
-
-    script.write_bytes(updated)
-    w.refresh()
-    w.wait()
-    assert editor.skip_shared.isEnabled()
-    editor.missing_failure.setChecked(False)
-    w.wait()
-    assert not settings.read(config.load()).options.missing_is_failure
-    script.write_text(SCRIPT)
-    w.refresh()
-    w.wait()
-    assert "next run" not in editor.feedback.text()
-    assert not editor.skip_shared.isEnabled()
-
-
 def test_saved_confirmation_survives_refresh_until_edit_or_document_change(window, backup):
     from pbm import config
 
@@ -785,7 +749,6 @@ def test_completed_missing_and_rise_warning_are_shown_from_logs(
     # Today's file has different settings: the run display must use its log.
     config.load().settings.write_text("skip_shared_albums=no\nmissing_is_failure=yes\n")
     w = window()
-    assert w.dashboard.badge.text() == "Completed, 450 missing"
     assert w.dashboard.result_badge.text() == "Completed, 450 missing"
     assert w.dashboard.last_settings.text() == (
         "Shared albums skipped\nMissing items don't fail the run")
@@ -868,6 +831,7 @@ def test_running_settings_and_selected_history_settings_come_from_each_log(
 
 
 def test_dashboard_retry_is_busy_and_the_last_run_says_it_was_retried(window, backup, monkeypatch):
+    backup.active("backup-2026-11-13_11-40-02.log")
     backup.launchctl(monkeypatch, "running.txt")
     backup.log("completed.log", "backup-2026-11-07_03-00-00.log")
     fresh(backup.log("retrying.log", "backup-2026-11-13_11-40-02.log"))
@@ -883,7 +847,7 @@ def test_dashboard_retry_is_busy_and_the_last_run_says_it_was_retried(window, ba
     backup.log("retried_completed.log", "backup-2026-11-13_11-40-02.log")
     w = window()
     d = w.dashboard
-    assert d.badge.text() == "Completed" and d.progress_box.isHidden()
+    assert d.result_badge.text() == "Completed" and d.progress_box.isHidden()
     assert d.tiles["error"].number.text() == "0"
     assert not d.last_retry.parentWidget().isHidden()
     assert d.last_retry.text().startswith("First pass: 2 errors; retried")
@@ -970,15 +934,9 @@ def test_not_set_up_offers_setup_and_registers_on_yes(window, backup, monkeypatc
     assert in_settings is not None and in_settings.text.text() == note.text.text()
     assert in_settings.button is not None and in_settings.button.text() == "Set Up Backup…"
     assert not w.app_settings.view.uninstall_button.isEnabled()
-    seen = respond(w.setup, "Cancel")
-    note.button.click()
+    in_settings.button.click()           # no question, and no Done (user, 2026-12-22)
     settle(w)
-    assert seen[0][0] == "Set up the backup?" and backup.calls() == []
-    seen = respond(w.setup, "Set Up", "OK")
-    in_settings.button.click()
-    settle(w)
-    assert backup.calls() == ["service register"]
-    assert seen[1][0] == "Done" and "set up" in seen[1][1]
+    assert backup.calls() == ["service register"] and w.setup.asked is None
     assert w.snapshot.cfg.settings.read_text().startswith("skip_shared_albums=yes")
 
 
@@ -1041,28 +999,10 @@ def test_set_up_shows_no_offer_and_uninstall_asks_first(window, backup, monkeypa
     assert seen[0][0] == "Stop scheduled backups?" and "stay" in seen[0][1]
     assert seen[0][2].defaultButton().text() == "Cancel" and backup.calls() == []
     assert w.app_settings.view.uninstall_button.text() == "Stop Scheduled Backups…"
-    seen = respond(w.setup, "Stop Scheduled Backups", "OK")
+    seen = respond(w.setup, "Stop Scheduled Backups")
     w.app_settings.view.uninstall_button.click()
     settle(w)
-    assert backup.calls() == ["service unregister"] and "still there" in seen[1][1]
-
-
-def test_the_old_agent_is_explained_without_buttons(window, backup, monkeypatch):
-    import plistlib
-
-    from pbm import config
-    backup.install_app()
-    legacy = backup.root / "legacy"
-    legacy.mkdir()
-    (legacy / "agent.plist").write_bytes(plistlib.dumps({"Label": config.LABEL}))
-    backup.launchctl(monkeypatch, "idle.txt")
-    w = window()
-    note = w.callout.note
-    assert note is not None and note.button is None and "install-app" in note.text.text()
-    assert w.app_settings.view.setup_note is not None
-    assert w.app_settings.view.setup_note.button is None
-    assert not w.app_settings.view.uninstall_button.isEnabled()
-
+    assert backup.calls() == ["service unregister"] and len(seen) == 1
 
 
 def test_missing_script_is_actionable_and_refresh_notices_reinstallation(window, backup,
@@ -1079,7 +1019,7 @@ def test_missing_script_is_actionable_and_refresh_notices_reinstallation(window,
     for note in (w.callout.note, w.app_settings.view.setup_note):
         assert note is not None and note.button is None
         assert "backup script isn't there" in note.text.text()
-        assert ".venv/bin/pbm install-app" in note.text.text()
+        assert "setup screen" in note.text.text()
     for tab in (w.callout, w.app_settings.view):
         warnings = [note for note in tab.findChildren(Callout)
                     if not note.isHidden() and note.text.text() == w.snapshot.cfg.script_problem]
@@ -1092,61 +1032,48 @@ def test_missing_script_is_actionable_and_refresh_notices_reinstallation(window,
     assert w.callout.note is None and w.app_settings.view.setup_note is None
 
 
-def test_fix_appears_only_after_two_consecutive_refusals(window, backup, monkeypatch):
-    # First refusal has no Fix on either tab; the ready state offers it.
+def test_a_refused_start_is_finished_without_a_click(window, backup, monkeypatch):
+    # After an update (Phase 14, automatic since 2026-12-22): the window says
+    # it's reconnecting, with no button, asks for the second refused start,
+    # then registers again; the note goes once launchd takes the new record.
     from conftest import FIXTURES
     backup.install_app()
     (backup.root.parent / "service-state").write_text("1")
     backup.launchctl(monkeypatch, "refused.txt")
+    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_KICKED",
+                       str(FIXTURES / "launchctl" / "needs_update.txt"))
     after = backup.root / "after.txt"
     after.write_text((FIXTURES / "launchctl" / "through_app.txt").read_text().replace(
         "EEEEEEEE-0000-4000-8000-000000000005", "5E5E5E5E-0000-4000-8000-000000000001"))
     monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_REREGISTERED", str(after))
+    from pbm import config
+    config.load().lock.write_bytes(b"")
     w = window()
-    w.snapshot.cfg.lock.write_bytes(b"")
-    note = w.callout.note
-    assert note is not None and "Run Backup Now once more" in note.text.text()
-    assert note.button is None and "click nothing else" in note.text.text()
-    assert w.app_settings.view.setup_note is not None
-    assert w.app_settings.view.setup_note.button is None
-    assert w.app_settings.view.uninstall_button.isEnabled()
-    assert w.toolbar_actions["run"].isEnabled()
-    assert backup.calls() == []
-
-    backup.launchctl(monkeypatch, "needs_update.txt")
-    w.refresh()
     settle(w)
-    note = w.callout.note
-    assert note is not None and note.button is not None
-    assert note.button.text() == "Fix Backup Job…"
-    assert w.app_settings.view.setup_note.button.text() == "Fix Backup Job…"
-    seen = respond(w.setup, "Cancel")
-    note.button.click()
-    settle(w)
-    assert seen[0][0] == "Fix the backup job?" and backup.calls() == []
-    seen = respond(w.setup, "Fix", "OK")
-    w.app_settings.view.setup_note.button.click()
-    settle(w)
-    assert backup.calls() == ["service unregister", "service register"]
-    assert seen[1][0] == "Done" and seen[1][1].startswith("Fixed")
+    target = w.snapshot.cfg.target
+    assert backup.calls() == [f"kickstart {target}", "service unregister", "service register",
+                              "photos request"]
     assert w.callout.note is None and w.app_settings.view.setup_note is None
 
 
-def test_fix_with_the_same_record_explains_the_count_reset(window, backup, monkeypatch):
-    from conftest import FIXTURES
+def test_the_refused_note_says_what_is_happening_without_a_button(window, backup,
+                                                                    monkeypatch):
     backup.install_app()
     (backup.root.parent / "service-state").write_text("1")
-    backup.launchctl(monkeypatch, "needs_update.txt")
-    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_REREGISTERED",
-                       str(FIXTURES / "launchctl" / "through_app.txt"))   # the same record
+    backup.launchctl(monkeypatch, "refused.txt")    # the second start is refused too
+    from pbm import setup
+    from pbm.core import PbmError
+
+    def not_yet(*args, **kwargs):
+        raise PbmError("macOS hasn't finished checking the new Bilby Backup yet.")
+    monkeypatch.setattr(setup, "finish_update", not_yet)
     w = window()
-    w.snapshot.cfg.lock.write_bytes(b"")
-    seen = respond(w.setup, "Fix", "OK")
-    w.callout.note.button.click()
-    settle(w)
-    assert seen[1][0] == "The backup job wasn't fixed"
-    assert "resets macOS's count" in seen[1][1]
-    assert "Run Backup Now twice in a row" in seen[1][1]
+    w.refresh()
+    w.wait()
+    note = w.callout.note
+    assert note is not None and "reconnecting scheduled backups" in note.text.text()
+    assert note.button is None and w.app_settings.view.setup_note.button is None
+
 
 # --- Phase 7: schedule and export folder in Settings ------------------------------
 
@@ -1210,27 +1137,13 @@ def test_schedule_controls_save_every_key(window, backup):
     assert w.dashboard.plan.text() == "Weekly on Sunday, from 02:00"
 
 
-def test_schedule_controls_wait_for_a_script_that_reads_them(window, backup):
-    (backup.root / "backup.sh").write_text('SETTINGS_FILE="$HOME/x"\n')
-    w = window()
-    editor = w.settings.options
-    w.wait()
-    assert editor.skip_shared.isEnabled()
-    assert not editor.frequency.isEnabled() and not editor.change_folder.isEnabled()
-    assert "doesn't read the schedule or export folder yet" in editor.applicability.text()
-    assert "a failed run retries every check until it succeeds" in editor.schedule_note.text()
-
-
 def test_first_export_folder_needs_no_guidance(window, backup, tmp_path):
     from pbm import config, settings
     chosen = tmp_path / "Photo Drive"
     chosen.mkdir()
     w, editor = folder_editor(window, backup, chosen)
-    seen = answer_folder(editor, "Use This Folder")
-    editor.change_folder.click()
+    editor.change_folder.click()         # an empty folder: no question
     w.wait()
-    assert seen and "hasn't exported anything yet" in seen[0][1]
-    assert "already holds files" not in seen[0][1] and seen[0][2] == "Use This Folder"
     assert editor.destination == str(chosen) and editor.folder.text() == str(chosen)
     assert settings.read(config.load()).options.destination == str(chosen)   # saved at once
     assert not editor.dirty
@@ -1272,27 +1185,22 @@ def test_first_export_into_a_folder_holding_files_warns_with_cancel_default(wind
     assert editor.destination == str(chosen)
 
 
-def test_fresh_export_warns_about_files_and_needs_a_second_yes(window, backup, tmp_path):
+def test_fresh_export_is_one_question_and_warns_about_files(window, backup, tmp_path):
     (backup.state / "export.db").write_text("")
     chosen = tmp_path / "fresh"
     chosen.mkdir()
     (chosen / "something.jpg").write_text("")
     w, editor = folder_editor(window, backup, chosen)
-    seen = answer_folder(editor, "Start a Fresh Export Here", "Cancel")
+    seen = answer_folder(editor, "Cancel")
     editor.change_folder.click()
     w.wait()
     # 2026-12-15: a folder holding files warns instead of refusing; Cancel stays the default.
-    assert "already holds files" in seen[1][1] and editor.destination is None
-    assert seen[1][2] == "Cancel"
-    (chosen / "something.jpg").unlink()
-    seen = answer_folder(editor, "Start a Fresh Export Here", "Cancel")
+    assert "already holds files" in seen[0][1] and "exported again" in seen[0][1]
+    assert seen[0][2] == "Cancel" and editor.destination is None
+    seen = answer_folder(editor, "Start a Fresh Export Here")
     editor.change_folder.click()
     w.wait()
-    assert "exported again" in seen[1][1] and editor.destination is None
-    answer_folder(editor, "Start a Fresh Export Here", "Start a Fresh Export Here")
-    editor.change_folder.click()
-    w.wait()
-    assert editor.destination == str(chosen)
+    assert len(seen) == 1 and editor.destination == str(chosen)
 
 
 def test_unusable_folder_is_refused(window, backup):
@@ -1301,26 +1209,6 @@ def test_unusable_folder_is_refused(window, backup):
     editor.change_folder.click()
     w.wait()
     assert "state folder" in seen[0][1] and editor.destination is None
-
-
-
-def test_run_again_question_explains_repeat_and_defaults_to_run(window, backup, monkeypatch,
-                                                              tmp_path):
-    from datetime import date
-    backup.launchctl(monkeypatch, "idle.txt")
-    backup.marker(date.today().isoformat())
-    w = window()
-    seen = answer(w, "Cancel")
-    w.run_backup()
-    w.wait()
-    assert seen[0][0] == "Run the backup now?" and seen[0][2] == "Run Backup"
-    assert "will back up again" in seen[0][1] and "8½ minutes" in seen[0][1]
-    assert "only new or changed photos" in seen[0][1]
-    assert not kickstarts(tmp_path) and not w.snapshot.cfg.run_now.exists()
-    answer(w, "Run Backup")
-    w.run_backup()
-    w.wait()
-    assert len(kickstarts(tmp_path)) == 1 and w.snapshot.cfg.run_now.exists()
 
 
 
@@ -1412,3 +1300,11 @@ def test_setup_banner_and_scroll_track_have_an_opaque_readable_surface(
     point = w.dashboard.mapTo(body, w.dashboard.rect().topRight())
     track = image.pixelColor(int(point.x() * ratio), int((point.y() + 20) * ratio))
     assert track.alpha() == 255
+
+
+def test_the_bottom_bar_gives_every_digit_the_same_width(window, backup):
+    # The ticking time mustn't make the text after it jump (user, 2026-12-22).
+    from PySide6.QtGui import QFontMetrics
+    w = window()
+    metrics = QFontMetrics(w.statusBar().font())
+    assert metrics.horizontalAdvance("11:11:11") == metrics.horizontalAdvance("33:33:33")

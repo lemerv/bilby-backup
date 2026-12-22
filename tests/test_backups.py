@@ -8,7 +8,7 @@ from pbm.core import PbmError
 
 
 def supported():
-    return replace(config.load(), reads_backups=True, reads_schedule=True, reads_settings=True)
+    return config.load()
 
 
 def test_main_preserves_every_existing_path_and_overrides():
@@ -53,16 +53,6 @@ def test_removed_ids_are_never_reused_and_main_cannot_be_removed():
         settings.save(cfg, settings.Options(removed=True))
 
 
-def test_no_new_keys_or_creation_with_old_script():
-    cfg = replace(supported(), reads_backups=False)
-    settings.save(cfg, settings.Options(name='Renamed', enabled=False, volume_uuid='AB-CD'))
-    assert all(key.encode() + b'=' not in cfg.settings.read_bytes()
-               for key in settings.BACKUP_KEYS)
-    with pytest.raises(PbmError, match='Install the update first'):
-        settings.create_backup(cfg, settings.Options(destination='/A'))
-    assert not cfg.backups_dir.exists()
-
-
 @pytest.mark.parametrize('key,value', [
     ('name', ''), ('name', 'x' * 61), ('name', 'USB\nno'), ('name', 'USB\tDrive'),
     ('name', 'USB\x85Drive'), ('name', 'USB\x9fDrive'),
@@ -89,7 +79,7 @@ def test_bad_ids_never_make_paths(identifier):
 
 def test_state_override_moves_export_database(tmp_path):
     cfg = config.load({'PBM_STATE': str(tmp_path / 'state')}, tmp_path)
-    assert cfg.export_db == cfg.state / '.osxphotos_export.db'
+    assert cfg.export_db == cfg.state / 'export.db'
 
 
 def test_added_backup_cannot_unset_its_destination():

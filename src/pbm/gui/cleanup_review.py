@@ -13,7 +13,7 @@ from pbm import config, controls, service
 from pbm.config import Config
 from pbm.core import run
 from pbm.gui.tasks import Background, Task
-from pbm.gui.widgets import Callout, Inset, dialog_layout, heading, message, muted, section
+from pbm.gui.widgets import Callout, Inset, dialog_layout, heading, message, muted, section, Popup
 from pbm.proposals import Proposal
 from pbm.status import BackupStatus
 from pbm.text import plural, size_text
@@ -165,7 +165,7 @@ class CleanupAction(Callout):
         folder = f'{target.parent.name}/{target.name}'
         title = 'Clean-up stopped' if result.error else 'Clean-up finished'
         icon = QMessageBox.Icon.Warning if result.error else QMessageBox.Icon.Information
-        box = QMessageBox(icon, title, f'{plural(result.moved, "file")} moved to {folder}.',
+        box = Popup(icon, title, f'{plural(result.moved, "file")} moved to {folder}.',
                           QMessageBox.StandardButton.Close, self.window())
         if result.error:
             box.setInformativeText(f'{result.error}\n'

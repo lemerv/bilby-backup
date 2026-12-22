@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Optional
 
-from pbm.config import ICLOUD_DRIVE, Backup, Config, backup_paths, read_stop_pause
+from pbm.config import ICLOUD_DRIVE, Backup, Config, backup_paths
 from pbm.core import PbmError
 
 FREQUENCIES = ("daily", "weekly")
@@ -30,7 +30,11 @@ PAUSE_CHOICES = ("1 hour", "Until tomorrow", "1 week", "Until I resume")
 PAUSE_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}\Z")
 BACKUP_KEYS = ("name", "enabled", "removed", "volume_uuid")
 FOLDER_KEYS = ("kind", "source", "source_uuid")
-KEEP_REMOVED_KEYS = ("keep_removed",)
+# The removal stop (user, 2026-12-22): with keep_removed=no, a run that would
+# delete more than this share of the backup's files stops and asks. 5–95% in
+# steps of 5, or never. With keep_removed=yes it never stops: Removed keeps them.
+KEEP_REMOVED_KEYS = ("keep_removed", "removal_stop")
+REMOVAL_STOPS: tuple[Optional[int], ...] = (*range(5, 100, 5), None)
 YES_NO = ("skip_shared_albums", "missing_is_failure")
 # Phase 9: what's included and the sidecar metadata, in the Settings line's order.
 CHOICES = {"raw_pairs": ("both", "raw", "jpeg"), "bursts": ("all", "selected"),
@@ -94,6 +98,8 @@ def valid(key: str, value: str) -> bool:
         return value in ("yes", "no")
     if key in ("enabled", "removed", "keep_removed"):
         return value in ("yes", "no")
+    if key == "removal_stop":
+        return value in (removal_stop_text(stop) for stop in REMOVAL_STOPS)
     if key == "name":
         return bool(value.strip()) and len(value) <= 60 and all(
             unicodedata.category(char) not in ("Cc", "Cs") for char in value)
@@ -135,6 +141,7 @@ class Options:
     source: str = ""
     source_uuid: str = ""
     keep_removed: bool = True
+    removal_stop: Optional[int] = 10     # percent; None: never stops
     # Phase 9. Defaults are the behaviour before it, so nothing changes until chosen.
     raw_pairs: str = "both"
     live_videos: bool = True
@@ -153,7 +160,8 @@ class Options:
             values = dict(kind=self.kind, source=self.source, source_uuid=self.source_uuid,
                           frequency=self.frequency, weekday=self.weekday,
                           start_hour=str(self.start_hour),
-                          keep_removed="yes" if self.keep_removed else "no")
+                          keep_removed="yes" if self.keep_removed else "no",
+                          removal_stop=removal_stop_text(self.removal_stop))
             if self.paused_until is not None:
                 values['paused_until'] = self.paused_until
             if self.destination is not None:
@@ -189,6 +197,10 @@ class Options:
             if "keep_removed" in keys:
                 lines.append("Deleted and replaced files kept in Removed" if self.keep_removed
                              else "Exact mirror. Edits overwrite the backup copy.")
+            if "removal_stop" in keys and not self.keep_removed:
+                lines.append("Never stops before deleting" if self.removal_stop is None else
+                             f"Stops and asks when more than {self.removal_stop}% of the "
+                             "files are gone")
         if "skip_shared_albums" in keys:
             lines.append("Shared albums " + ("skipped" if self.skip_shared_albums
                                              else "included"))
@@ -251,6 +263,8 @@ class Options:
             return 'Choose an absolute source folder path without control characters.'
         if self.kind == 'folder' and type(self.keep_removed) is not bool:
             return 'Keeping deleted and replaced files must be yes or no.'
+        if self.kind == 'folder' and self.removal_stop not in REMOVAL_STOPS:
+            return 'The removal stop must be 5–95% in steps of 5, or never.'
         if any(type(getattr(self, key)) is not bool for key in YES_NO):
             return "Backup options must be yes or no."
         if type(self.enabled) is not bool or type(self.removed) is not bool:
@@ -280,6 +294,10 @@ class Options:
         if self.paused_until is not None and not valid("paused_until", self.paused_until):
             return "The pause must end at a local time (YYYY-MM-DD HH:MM) or on Resume."
         return None
+
+
+def removal_stop_text(stop: Optional[int]) -> str:
+    return "never" if stop is None else str(stop)
 
 
 def pause_time(value: str | None) -> datetime | None:
@@ -318,14 +336,11 @@ def pause_end(choice: str, options: Options, now: datetime | None = None) -> str
 def update_pause(cfg: Config, choice: str | None, now: datetime | None = None) -> Document:
     # Immediate Dashboard action. Read the latest file so Settings changes,
     # the on/off switch and another backup's state cannot overwrite it.
-    if not read_stop_pause(cfg.script):
-        raise PbmError("Install the update first to use Stop and Pause.")
     document = read(cfg)
     if document.error:
         raise PbmError(document.error)
     until = pause_end(choice, document.options, now) if choice is not None else None
-    return save(replace(cfg, stop_and_pause=True),
-                replace(document.options, paused_until=until), now=now)
+    return save(cfg, replace(document.options, paused_until=until), now=now)
 
 
 def period_start(now: datetime, options: Options) -> datetime:
@@ -344,25 +359,22 @@ def period_start(now: datetime, options: Options) -> datetime:
 
 
 def effective(cfg: Config, options: Options) -> Options:
-    # What the installed script will use: an older script ignores the schedule
-    # and destination keys (daily from 00:00, its own DEST).
-    if not cfg.stop_and_pause:
-        options = replace(options, paused_until=None)
-    if not cfg.folder_backups or cfg.backup_id == 'main':
+    # What the script will use: the main backup is always Photos, and only a
+    # folder backup keeps or deletes replaced files.
+    if cfg.backup_id == 'main':
         options = replace(options, kind='photos', source='', source_uuid='')
-    if not cfg.keeps_removed_setting or options.kind != 'folder':
+    if options.kind != 'folder':
         options = replace(options, keep_removed=True)
-    if cfg.reads_schedule:
-        return options
-    default = Options()
-    return replace(options, frequency=default.frequency, weekday=default.weekday,
-                   start_hour=default.start_hour, destination=None)
+    return options
 
 
-def destination(cfg: Config, options: Options) -> str:
-    # The folder the next run exports to.
+def destination(cfg: Config, options: Options) -> str | None:
+    # The folder the next run exports to; None until one is chosen (no
+    # built-in folder since Phase 14: the script then logs it and stops).
     chosen = effective(cfg, options).destination
-    return chosen if chosen is not None else str(cfg.destination)
+    if chosen is not None:
+        return chosen
+    return str(cfg.destination) if cfg.destination is not None else None
 
 
 # What's left of a deleted backup (2026-12-15): its settings file holds only
@@ -427,6 +439,8 @@ def from_values(values: dict[str, str]) -> Options:
         kind=values.get('kind', 'photos'), source=values.get('source', ''),
         source_uuid=values.get('source_uuid', ''),
         keep_removed=values.get('kind') != 'folder' or yes('keep_removed'),
+        removal_stop=(default.removal_stop if 'removal_stop' not in values else
+                      None if values['removal_stop'] == 'never' else int(values['removal_stop'])),
         raw_pairs=values.get("raw_pairs", default.raw_pairs),
         bursts=values.get("bursts", default.bursts),
         edited=values.get("edited", default.edited),
@@ -451,17 +465,9 @@ def read(cfg: Config | Backup) -> Document:
 
 
 def written_keys(cfg: Config) -> tuple[str, ...]:
-    # The keys the installed script reads, so a save never writes lines it
-    # would only log as ignored. Other keys' lines are kept as written.
-    pause = PAUSE_KEYS if cfg.stop_and_pause else ()
-    folder: tuple[str, ...] = FOLDER_KEYS if cfg.folder_backups else ()
-    if cfg.folder_backups and cfg.keeps_removed_setting:
-        folder += KEEP_REMOVED_KEYS
-    if cfg.reads_selection:
-        return (*KEYS, *BACKUP_KEYS, *SELECTION_KEYS, *LIST_KEYS, *pause, *folder)
-    base = (*KEYS, *BACKUP_KEYS) if cfg.reads_backups else (
-        KEYS if cfg.reads_schedule else YES_NO)
-    return (*base, *pause, *folder)
+    # The keys the script reads. Other keys' lines are kept as written.
+    return (*KEYS, *BACKUP_KEYS, *SELECTION_KEYS, *LIST_KEYS, *PAUSE_KEYS, *FOLDER_KEYS,
+            *KEEP_REMOVED_KEYS)
 
 
 def render(raw: bytes, options: Options, keys: tuple[str, ...] = KEYS) -> bytes:
@@ -505,10 +511,8 @@ def save(cfg: Config, options: Options, now: datetime | None = None) -> Document
         raise PbmError(problem)
     if cfg.backup_id == "main" and options.removed:
         raise PbmError("The first backup can be turned off, but cannot be removed.")
-    if options.kind == 'folder' and (cfg.backup_id == 'main' or not cfg.folder_backups):
-        raise PbmError('Folder backups require the installed update and an added backup.')
-    if cfg.backup_id != "main" and not cfg.reads_backups:
-        raise PbmError("Install the update first to save another backup.")
+    if options.kind == 'folder' and cfg.backup_id == 'main':
+        raise PbmError('A folder backup must be an added backup.')
     if cfg.backup_id != "main" and options.destination is None:
         raise PbmError("An added backup must have an explicit export folder.")
     current = read(cfg)
@@ -539,9 +543,12 @@ def save(cfg: Config, options: Options, now: datetime | None = None) -> Document
     return parse(data)
 
 
-def create_defaults(cfg: Config) -> bool:
+def create_defaults(cfg: Config, options: Options | None = None, deleted: bool = False) -> bool:
     # Setting up the backup (Phase 6): the defaults, only when there's no
-    # settings file. Never replaces one, even one that appears meanwhile: the
+    # settings file. With deleted (first launch since 2026-12-22), the main
+    # backup's removed record instead (DELETED_RECORD): the first backup is
+    # then an ordinary added one, Photos or folder, and the script skips main
+    # quietly. Never replaces a file, even one that appears meanwhile: the
     # temporary sibling is hard-linked into place, which fails if the name is
     # taken. Makes the state folder if it's missing, as the script would.
     # Returns whether it wrote the file.
@@ -552,7 +559,8 @@ def create_defaults(cfg: Config) -> bool:
         cfg.settings.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix=f".{cfg.settings.name}.", dir=cfg.settings.parent)
         with os.fdopen(fd, "wb") as stream:
-            stream.write(render(b"", Options(), written_keys(cfg)))
+            stream.write(DELETED_RECORD if deleted else
+                         render(b"", options or Options(), written_keys(cfg)))
             stream.flush()
             os.fsync(stream.fileno())
         os.link(temporary, cfg.settings)
@@ -570,13 +578,12 @@ def create_defaults(cfg: Config) -> bool:
     return True
 
 
-def create_backup(cfg: Config, options: Options) -> Backup:
-    """Reserve a never-used id and create only its settings; exports are untouched."""
-    if not cfg.reads_backups:
-        raise PbmError("Install the update first to add a backup.")
-    if options.kind == 'folder' and not cfg.folder_backups:
-        raise PbmError('Install the update first to add a folder backup.')
-    options = replace(options, enabled=False, removed=False, recorded=None)
+def create_backup(cfg: Config, options: Options, enabled: bool = False) -> Backup:
+    """Reserve a never-used id and create only its settings; exports are untouched.
+
+    An added backup starts off; the first one, made on first launch or when
+    there are none, starts on (user, 2026-12-22)."""
+    options = replace(options, enabled=enabled, removed=False, recorded=None)
     if problem := options.problem():
         raise PbmError(problem)
     if options.destination is None:
@@ -598,8 +605,7 @@ def create_backup(cfg: Config, options: Options) -> Backup:
                 number += 1
         with backup.settings.open("xb") as stream:
             os.fchmod(stream.fileno(), 0o600)
-            stream.write(render(b"", options, (*KEYS, *BACKUP_KEYS,
-                                              *(FOLDER_KEYS if cfg.folder_backups else ()))))
+            stream.write(render(b"", options, (*KEYS, *BACKUP_KEYS, *FOLDER_KEYS)))
             stream.flush()
             os.fsync(stream.fileno())
     except OSError as exc:

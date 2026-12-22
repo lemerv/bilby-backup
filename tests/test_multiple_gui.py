@@ -177,17 +177,6 @@ def test_app_settings_shortcut_and_setup_banner_above_all_tabs(multi, backup, mo
     assert w.app_settings.isVisible()
 
 
-def test_add_disabled_until_updated_script_installed(multi):
-    w, cfg, _ = multi()
-    assert w.backup_list.add.isEnabled()
-    cfg.script.write_text('SETTINGS_FILE="x"\nUNAVAILABLE_FILE="y"\n')
-    w.refresh()
-    w.wait()
-    assert not w.backup_list.add.isEnabled()
-    assert 'Install the update first' in w.backup_list.add.toolTip()
-    assert w.backup_list.list.count() == 1
-
-
 def test_turn_on_confirm_rename_turn_off_and_remove_preserve_files(multi, monkeypatch):
     w, cfg, b = multi()
     w.select_backup(b.id)
@@ -414,18 +403,6 @@ def test_cancelled_album_choice_changes_nothing(multi):
     assert not form.dirty and form.selection.photos.text() == 'All photos'
 
 
-def test_an_older_script_locks_the_phase_9_controls(multi):
-    w, cfg, b = multi()
-    text = cfg.script.read_text().replace('REPORT_EXTENSION=csv', '')
-    cfg.script.write_text(text)
-    w.refresh()
-    w.wait()
-    pick = w.settings.options.selection
-    assert pick.skip_shared.isEnabled()
-    assert not pick.raw_pairs.isEnabled() and not pick.choose.isEnabled()
-    assert 'Install the update first' in pick.raw_pairs.toolTip()
-
-
 def test_album_picker_ticks_chosen_keeps_missing_and_filters(qapp):
     import threading
 
@@ -518,7 +495,8 @@ def test_accent_picker_rethemes_saves_and_reverts_on_failure(qapp, backup, monke
 
 # Phase 9c: Run Backup Now for an off backup.
 
-def test_off_backup_runs_now_after_the_first_export_question(multi, backup):
+def test_off_backup_runs_once_with_run_backup_now(multi, backup):
+    # No question (user, 2026-12-22): it runs this once and stays off.
     w, cfg, b = multi()
     w.select_backup(b.id)
     w.wait()
@@ -527,31 +505,11 @@ def test_off_backup_runs_now_after_the_first_export_question(multi, backup):
     assert w.dashboard.plan.text().startswith('Only with Run Backup Now while off')
     assert 'runs only when you press Run Backup Now' in w.settings.switch.text.text()
     assert w.toolbar_actions['run'].isEnabled()
-    seen = respond(w.run_action, 'Cancel')
     w.run_backup()
     w.wait()
-    assert seen[0][0] == "Run this backup's first export now?"
-    assert 'first export can take about a day' in seen[0][1]
-    box = seen[0][2]
-    assert box.defaultButton() is box.button(box.StandardButton.Cancel)
-    assert not b.run_now.exists() and backup.calls() == []
-    respond(w.run_action, 'Run Backup')
-    w.run_backup()
-    w.wait()
+    assert w.run_action.asked is None
     assert settings.read_request(cfg.for_backup(b)).backup == b.id
     assert not settings.read(b).options.enabled
-
-
-def test_off_backup_with_a_success_asks_the_ordinary_question(multi):
-    w, cfg, b = multi()
-    b.marker.write_text('2026-11-01 00:00')
-    w.select_backup(b.id)
-    w.wait()
-    seen = respond(w.run_action, 'Cancel')
-    w.run_backup()
-    w.wait()
-    assert seen[0][0] == 'Run the backup now?'
-    assert seen[0][1].startswith('This backup is off, so it runs this once')
 
 
 def test_off_backup_waits_behind_another_run(multi, backup, monkeypatch):
@@ -568,22 +526,20 @@ def test_off_backup_waits_behind_another_run(multi, backup, monkeypatch):
     assert b.run_now.exists() and backup.calls() == []
     assert w.snapshot.status.kind.value.value == 'waiting'
     assert not w.toolbar_actions['run'].isEnabled()
-
-
-def test_an_older_script_keeps_run_now_off_for_an_off_backup(multi):
-    w, cfg, b = multi()
-    cfg.script.write_text(cfg.script.read_text().replace('REQUESTS_RUN_WHILE_OFF=yes', ''))
-    w.select_backup(b.id)
+    # The run it waited behind was stopped, which ends the whole pass: the
+    # request still shows Waiting, and Run Backup Now starts it now.
+    backup.launchctl(monkeypatch, 'idle.txt')
     w.refresh()
     w.wait()
-    assert not w.snapshot.cfg.runs_while_off
-    assert not w.toolbar_actions['run'].isEnabled()
-    assert 'Install the update' in w.toolbar_actions['run'].toolTip()
-    assert w.dashboard.detail.text() == 'This backup is switched off.'
-    assert 'not even with Run Backup Now' in w.settings.switch.text.text()
+    assert w.snapshot.status.kind.value.value == 'waiting'
+    assert w.toolbar_actions['run'].isEnabled()
+    w.run_backup()
+    w.wait()
+    assert w.run_action.asked is None
+    assert any('kickstart' in call for call in map(str, backup.calls()))
+    assert settings.read_request(cfg.for_backup(b)).backup == b.id
 
 
-# Phase 10: Dashboard controls never signal a real process in GUI tests.
 
 def test_dashboard_idle_pause_resume_and_save_keep_unsaved_edits(multi):
     w, cfg, _ = multi()
@@ -661,17 +617,6 @@ def test_stop_is_selected_backup_only_and_off_takes_precedence_over_pause(
     assert w.dashboard.badge.text() == 'Off'
     assert 'Off' in w.backup_list.list.item(1).text()
     assert 'Paused' not in w.backup_list.list.item(1).text()
-
-
-def test_pause_buttons_require_installed_support(multi):
-    w, cfg, _ = multi()
-    cfg.script.write_text(cfg.script.read_text().replace('STOP_AND_PAUSE=yes',
-                                                        'STOP_AND_PAUSE=no'))
-    w.refresh()
-    w.wait()
-    panel = w.dashboard.controls
-    assert not panel.pause_button.isEnabled()
-    assert 'Install the update' in panel.note.text()
 
 
 def test_stopped_dashboard_last_run_history_and_no_progress(multi, backup):

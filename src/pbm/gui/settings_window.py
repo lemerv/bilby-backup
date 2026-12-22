@@ -7,7 +7,7 @@ from pbm.gui.app_settings import AppSettings
 class SettingsWindow(QDialog):
     def __init__(self, parent, offer, uninstall):
         super().__init__(parent)
-        self.setWindowTitle('Photos Backup Settings')
+        self.setWindowTitle('Bilby Backup Settings')
         self.resize(700, 700)
         self.view = AppSettings(offer, uninstall)
         layout = QVBoxLayout(self)

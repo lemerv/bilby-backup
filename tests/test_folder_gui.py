@@ -2,6 +2,7 @@
 from dataclasses import replace
 
 import pytest
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QLabel
 
 from pbm import config, service, settings
@@ -76,7 +77,7 @@ def test_folder_settings_hide_photo_options_and_history_uses_copy_counts(folder_
     assert window.dashboard.progress_box.isHidden()
 
 
-def test_keep_removed_switch_requires_support_and_is_only_in_folder_settings(folder_window):
+def test_keep_removed_switch_is_only_in_folder_settings(folder_window):
     window, cfg, _, _ = folder_window(COPY)
     editor = window.settings.options
     assert not editor.keep_group.isHidden() and editor.keep_removed.isChecked()
@@ -87,11 +88,6 @@ def test_keep_removed_switch_requires_support_and_is_only_in_folder_settings(fol
     window.select_backup('main')
     window.wait()
     assert window.settings.options.keep_group.isHidden()
-    cfg.script.write_text(cfg.script.read_text().replace('KEEP_REMOVED_SETTING=yes\n', ''))
-    window.select_backup(cfg.backup_id)
-    window.wait()
-    assert editor.keep_group.isHidden()
-    assert 'move into Removed' in editor.applicability.text()
 
 
 def test_disabling_retention_confirms_and_enabling_saves_immediately(folder_window, monkeypatch):
@@ -117,7 +113,7 @@ def test_disabling_retention_confirms_and_enabling_saves_immediately(folder_wind
     assert settings.read(cfg).options.keep_removed
     text = ' '.join(cancelled[0][:2])
     for phrase in ('permanently deleted', 'overwritten', 'ransomware', 'Existing Removed',
-                   'more than 10%', 'doesn’t catch files that are overwritten'):
+                   'when Bilby stops and asks', 'doesn’t catch files that are overwritten'):
         assert phrase in text
 
     accepted = respond(editor, 'Stop Keeping Old Versions')
@@ -181,32 +177,81 @@ def test_source_and_destination_choices_describe_the_mode(folder_window, tmp_pat
     new_dest.mkdir()
     editor.source_action.choose = lambda *_: str(new_source)
     editor.folder_action.choose = lambda *_: str(new_dest)
-    source = respond(editor.source_action, 'Use a Different Source', 'Cancel')
+    source = respond(editor.source_action, 'Cancel')
     editor.change_source_folder()
     window.wait()
     dest = respond(editor.folder_action, 'Cancel')
     editor.change_destination()
     window.wait()
     phrase = 'move into Removed' if keep else 'permanently deletes removed files'
-    assert len(source) == 2 and all(phrase in question[0] for question in source)
-    assert len(dest) == 1 and phrase in dest[0][1]
+    assert len(source) == 1 and phrase in source[0][1]   # one question (user, 2026-12-22)
+    assert len(dest) == 1 and 'same place' in dest[0][1]   # asked only for its warning
     assert settings.read(cfg).options.destination == str(destination)
 
 
-@pytest.mark.parametrize('keep', [True, False])
-def test_brake_warning_and_explicit_one_run_override(folder_window, keep):
-    window, cfg, _, _ = folder_window('Folder brake: removals=3 mirror=10\n'
+@pytest.mark.parametrize('limit', [' limit=10', ''])
+def test_brake_warning_and_explicit_one_run_override(folder_window, limit):
+    window, cfg, _, _ = folder_window(f'Folder brake: removals=3 mirror=10{limit}\n'
         'Backup finished: Sun Nov 15 20:00:04 AEDT 2026, exit code: 0\n')
     assert window.snapshot.status.kind.value is Kind.WARNING
     assert not window.dashboard.folder_warning.isHidden()
     assert '3 files' in window.dashboard.folder_warning.text.text()
-    settings.save(cfg, replace(settings.read(cfg).options, keep_removed=keep))
-    seen = respond(window.run_action, 'Allow Removals and Run Once')
+    settings.save(cfg, replace(settings.read(cfg).options, keep_removed=False))
+    seen = respond(window.run_action, 'Delete Them Too')
     window.run_backup()
     window.wait()
     assert seen and seen[0][2].defaultButton().text().replace('&', '') == 'Cancel'
-    assert ('permanently delete' in seen[0][1]) is not keep
+    assert seen[0][0] == '3 files are gone from the source'
+    shown = 'the 10%' if limit else 'the limit'
+    assert seen[0][1].startswith(f"That's more than {shown} set in this backup's settings")
+    assert 'deleted from the backup for good' in seen[0][1]
     assert 'allow_removals=yes' in cfg.run_now.read_text()
+
+
+@pytest.mark.parametrize('keep,stop', [(True, 10), (False, None)])
+def test_no_question_when_the_settings_no_longer_stop(folder_window, keep, stop):
+    # Keeping removed files, or Never: the next run just copies (user, 2026-12-22).
+    window, cfg, _, _ = folder_window('Folder brake: removals=3 mirror=10 limit=10\n'
+        'Backup finished: Sun Nov 15 20:00:04 AEDT 2026, exit code: 0\n')
+    settings.save(cfg, replace(settings.read(cfg).options, keep_removed=keep, removal_stop=stop))
+    window.run_backup()
+    window.wait()
+    assert window.run_action.asked is None
+    assert 'allow_removals' not in cfg.run_now.read_text()
+
+
+def test_brake_question_says_one_file(folder_window):
+    window, cfg, _, _ = folder_window('Folder brake: removals=1 mirror=6 limit=10\n'
+        'Backup finished: Sun Nov 15 20:00:04 AEDT 2026, exit code: 0\n')
+    settings.save(cfg, replace(settings.read(cfg).options, keep_removed=False))
+    seen = respond(window.run_action, 'Cancel')
+    window.run_backup()
+    window.wait()
+    assert seen[0][0] == '1 file is gone from the source'
+
+
+def test_removal_stop_menu_shows_only_for_an_exact_mirror_and_saves(folder_window):
+    window, cfg, _, _ = folder_window(COPY)
+    editor = window.settings.options
+    assert editor.stop_row.isHidden()
+    settings.save(cfg, replace(settings.read(cfg).options, keep_removed=False))
+    window.refresh()
+    window.wait()
+    assert not editor.stop_row.isHidden()
+    assert editor.stop_label.text() == ("When more than this share of the backup's files are "
+                                        "gone from the source")
+    assert editor.removal_stop.currentText() == '10%'
+    steps = settings.REMOVAL_STOPS
+    assert steps[0] == 5 and steps[-2] == 95 and steps[-1] is None and len(steps) == 20
+    assert editor.removal_stop.itemText(0) == '5%' and editor.removal_stop.itemText(19) == 'Never'
+    editor.removal_stop.setCurrentIndex(steps.index(25))
+    window.wait()
+    assert settings.read(cfg).options.removal_stop == 25
+    assert b'removal_stop=25\n' in cfg.settings.read_bytes()
+    editor.removal_stop.setCurrentIndex(len(steps) - 1)
+    window.wait()
+    assert editor.removal_stop.currentText() == 'Never'
+    assert b'removal_stop=never\n' in cfg.settings.read_bytes()
 
 
 def test_folder_progress_bytes(folder_window):
@@ -228,10 +273,6 @@ def test_missing_source_is_a_distinct_availability_result(folder_window):
 
 def test_add_folder_capability_source_and_schedule(qapp, backup, tmp_path):
     cfg = config.load()
-    legacy = BackupDialog(None, cfg)
-    assert 'folder' not in legacy.kind_buttons and legacy.kind() == 'photos'
-    legacy.deleteLater()
-    cfg = replace(cfg, folder_backups=True, reads_backups=True, reads_schedule=True)
     source = tmp_path / 'New Project'
     destination = tmp_path / 'New Copies'
     source.mkdir()
@@ -252,6 +293,40 @@ def test_add_folder_capability_source_and_schedule(qapp, backup, tmp_path):
     options = settings.read(dialog.created).options
     assert options.kind == 'folder' and options.source == str(source) and not options.enabled
     assert (options.frequency, options.weekday, options.start_hour) == ('weekly', 'wed', 4)
+    dialog.deleteLater()
+
+
+def test_new_folder_backup_picks_its_destination_without_asking(qapp, backup, tmp_path):
+    # The selected backup's success marker isn't the new backup's history (user, 2026-12-22).
+    cfg = config.load()
+    cfg.marker.parent.mkdir(parents=True, exist_ok=True)
+    cfg.marker.write_text('2026-12-21 20:00:00\n')
+    source = tmp_path / 'New Project'
+    destination = tmp_path / 'New Copies'
+    source.mkdir()
+    destination.mkdir()
+    dialog = BackupDialog(None, cfg, runner=Volumes({'/': True}))
+    dialog.choose_kind('folder')
+    dialog.source_chosen(service.SourceCheck(str(source), volume='internal', bytes=123))
+    dialog.destination.choose = lambda *_: str(destination)
+    seen = []
+
+    def answer():
+        # Use This Folder on the warning; Cancel on anything else, so a wrong question fails.
+        box = dialog.destination.asked
+        if box is None:
+            QTimer.singleShot(10, answer)
+            return
+        seen.append((box.text(), box.informativeText()))
+        names = {b.text().replace('&', ''): b for b in box.buttons()}
+        names.get('Use This Folder', names['Cancel']).click()
+    QTimer.singleShot(10, answer)
+    dialog.choose_destination.click()
+    dialog.worker.wait()
+    qapp.processEvents()
+    # Only the same-drive warning: no moved-or-fresh question for a backup that never ran.
+    assert len(seen) == 1 and 'copied before' not in seen[0][1]
+    assert dialog.folder == str(destination)
     dialog.deleteLater()
 
 
@@ -295,7 +370,7 @@ def test_source_chooser_drops_the_panel_trailing_slash(qapp, backup, tmp_path, m
 
 
 def test_add_backup_needs_an_explicit_kind(qapp, backup, tmp_path):
-    cfg = replace(config.load(), folder_backups=True, reads_backups=True, reads_schedule=True)
+    cfg = config.load()
     dialog = BackupDialog(None, cfg, runner=Volumes({'/': True}))
     assert dialog.kind() is None
     assert not dialog.form.isEnabled() and not dialog.create_button.isEnabled()
@@ -313,7 +388,7 @@ def test_add_backup_needs_an_explicit_kind(qapp, backup, tmp_path):
 def test_kind_tiles_are_one_choice_picked_by_a_click(qapp, backup):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    cfg = replace(config.load(), folder_backups=True, reads_backups=True, reads_schedule=True)
+    cfg = config.load()
     dialog = BackupDialog(None, cfg, runner=Volumes({'/': True}))
     photos, folder = dialog.kind_buttons['photos'], dialog.kind_buttons['folder']
     assert photos.mark.text() == folder.mark.text() == '○'
@@ -327,7 +402,7 @@ def test_kind_tiles_are_one_choice_picked_by_a_click(qapp, backup):
 
 
 def test_duplicate_keeps_its_kind_without_asking(qapp, backup, tmp_path):
-    cfg = replace(config.load(), folder_backups=True, reads_backups=True, reads_schedule=True)
+    cfg = config.load()
     original = settings.Options(name='Project', kind='folder', source=str(tmp_path),
                                 keep_removed=False)
     dialog = BackupDialog(None, cfg, original, runner=Volumes({'/': True}))

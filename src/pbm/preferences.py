@@ -1,4 +1,5 @@
-"""The app's own choices, never the backup's: today only the accent colour.
+"""The app's own choices, never the backup's: the accent colour, and the version
+whose update the app last finished (Phase 14, approved 2026-12-22).
 
 A short `key=value` file beside the installed script (config.preferences). Unknown
 lines are kept on save. Saved atomically through a temporary sibling; nothing
@@ -14,27 +15,45 @@ from pbm import accent
 from pbm.core import PbmError
 
 
-def read_accent(path: Path) -> str:
-    # The chosen accent's id; the default when the file is missing, unreadable or odd.
+def read_value(path: Path, key: str) -> str | None:
+    # One line's value; None when the file is missing, unreadable or lacks it.
     try:
         with open(path, "rb") as stream:
             lines = stream.read(4096).decode("utf-8", errors="replace").splitlines()
     except OSError:
-        return accent.DEFAULT
+        return None
     values = dict(line.split("=", 1) for line in lines if "=" in line)
-    return accent.choice(values.get("accent"))
+    return values.get(key)
+
+
+def read_accent(path: Path) -> str:
+    # The chosen accent's id; the default when the file is missing, unreadable or odd.
+    return accent.choice(read_value(path, "accent"))
+
+
+def read_finished(path: Path) -> str | None:
+    # The app version whose update was last finished (setup.finish_new_version).
+    return read_value(path, "finished")
 
 
 def save_accent(path: Path, choice: str) -> None:
+    save_value(path, "accent", accent.choice(choice), "the accent colour")
+
+
+def save_finished(path: Path, version: str) -> None:
+    save_value(path, "finished", version, "the app's version")
+
+
+def save_value(path: Path, key: str, value: str, what: str) -> None:
     try:
         with open(path, "rb") as stream:
             kept = [line for line in stream.read(4096).decode("utf-8", errors="replace")
-                    .splitlines() if not line.startswith("accent=")]
+                    .splitlines() if not line.startswith(f"{key}=")]
     except FileNotFoundError:
         kept = []
     except OSError as exc:
         raise PbmError(f"Couldn't read the app's preferences: {exc}") from exc
-    data = "\n".join([*kept, f"accent={accent.choice(choice)}"]) + "\n"
+    data = "\n".join([*kept, f"{key}={value}"]) + "\n"
     temporary: str | None = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,7 +63,7 @@ def save_accent(path: Path, choice: str) -> None:
         os.replace(temporary, path)
         temporary = None
     except OSError as exc:
-        raise PbmError(f"Couldn't save the accent colour: {exc}. Check that this folder is "
+        raise PbmError(f"Couldn't save {what}: {exc}. Check that this folder is "
                        f"writable: {path.parent}") from exc
     finally:
         if temporary is not None:

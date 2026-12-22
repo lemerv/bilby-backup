@@ -1,0 +1,70 @@
+# Checks on every push and pull request: ruff, mypy and the tests, on Apple
+# silicon. On main it also builds the app (no DMG, nothing published) and runs
+# its self-test, so packaging problems show up before a release. The release
+# workflow runs the same checks first (workflow_call).
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check -r requirements-lock.txt -e .
+      - name: Ruff
+        run: .venv/bin/ruff check src tests
+      - name: Mypy
+        run: .venv/bin/mypy
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: .venv/bin/python -m pytest -q -o faulthandler_timeout=120
+
+  build:
+    # On main only: the bundle exactly as a release builds it.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      PBM_BUILD_CACHE: ${{ github.workspace }}/.build-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build-cache
+          key: build-${{ hashFiles('packaging/versions.toml', 'requirements-app.txt') }}
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check -r requirements-lock.txt -e .
+      - name: Build the app
+        run: .venv/bin/pbm build-app
+      - name: Self-test
+        run: '"dist/Bilby Backup.app/Contents/MacOS/Bilby Backup" --self-test'

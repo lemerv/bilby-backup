@@ -7,8 +7,8 @@ from __future__ import annotations
 import subprocess
 from typing import Sequence
 
-VERSION = "0.2.0"   # keep in step with pyproject.toml
-APP_NAME = "Photos Backup"   # the window, the menu bar and the app bundle
+VERSION = "0.2.10"   # keep in step with pyproject.toml
+APP_NAME = "Bilby Backup"   # the window, the menu bar and the app bundle
 
 
 class PbmError(Exception):

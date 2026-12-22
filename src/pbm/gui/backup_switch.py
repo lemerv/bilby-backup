@@ -8,17 +8,15 @@ from PySide6.QtWidgets import QMessageBox, QVBoxLayout, QWidget
 from pbm import service
 from pbm.config import Config
 from pbm.gui.tasks import Background, Task
-from pbm.gui.widgets import Inset, Switch, key_cell, message, muted
+from pbm.gui.widgets import Inset, Switch, key_cell, message, muted, Popup
 from pbm.status import BackupStatus
 from pbm.text import FIRST_COPY, FIRST_EXPORT, folder_retention_text
 
 
-def state_text(on: bool, runs_while_off: bool = False) -> str:
-    # runs_while_off: the installed script runs an off backup for Run Backup Now (9c).
+def state_text(on: bool) -> str:
     if on:
         return "On: backs up on its schedule."
-    return ("Off: this backup runs only when you press Run Backup Now. " if runs_while_off else
-            "Off: this backup doesn't run, not even with Run Backup Now. ") + (
+    return ("Off: this backup runs only when you press Run Backup Now. "
             "Its exports, logs and settings stay where they are.")
 
 
@@ -48,11 +46,8 @@ class BackupSwitch(QWidget):
             return      # the saved value arrives with the next refresh
         on = status.schedule.enabled
         self.switch.setChecked(on)
-        self.text.setText(state_text(on, cfg.runs_while_off) if cfg.reads_backups else
-                          "Install the update first to turn backups on or off.")
-        self.switch.setEnabled(cfg.reads_backups)
-        self.switch.setToolTip("" if cfg.reads_backups else
-                               "Install the update first to turn backups on or off")
+        self.text.setText(state_text(on))
+        self.switch.setEnabled(True)
 
     def clicked(self, on: bool) -> None:
         cfg, status = self.cfg, self.status
@@ -79,7 +74,7 @@ def confirm_first_export(parent: QWidget) -> bool:
     options = parent.status.schedule if isinstance(parent, BackupSwitch) and parent.status else None
     detail = (f'{FIRST_COPY} {folder_retention_text(options.keep_removed)}'
               if options is not None and options.kind == 'folder' else FIRST_EXPORT)
-    box = QMessageBox(QMessageBox.Icon.Question, "Turn on this backup?",
+    box = Popup(QMessageBox.Icon.Question, "Turn on this backup?",
                       detail,
                       QMessageBox.StandardButton.Cancel, parent)
     go = box.addButton("Turn On", QMessageBox.ButtonRole.AcceptRole)

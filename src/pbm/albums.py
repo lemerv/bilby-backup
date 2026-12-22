@@ -49,7 +49,7 @@ def list_albums(cfg: Config, runner: Callable = run) -> AlbumList:
         detail = (done.stderr or done.stdout or "").strip().splitlines()
         return AlbumList(error="Couldn't list the albums in Photos" +
                          (f": {detail[-1]}" if detail else f" (exit code {done.returncode}).")
-                         + " Check that Photos Backup may access Photos in System Settings › "
+                         + " Check that Bilby Backup may access Photos in System Settings › "
                            "Privacy & Security › Photos.")
     try:
         return AlbumList(parse(done.stdout))

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from pbm import config, service
+from pbm import config, service, settings
 from pbm.core import PbmError
 
 
@@ -50,10 +50,6 @@ def test_setup_states(backup, monkeypatch):
     assert service.setup_state(c, gone).kind == "not set up"
     (backup.root.parent / "service-state").write_text("2")
     assert service.setup_state(c, gone).kind == "needs approval"
-    legacy = backup.root / "legacy" / "agent.plist"
-    legacy.parent.mkdir()
-    legacy.write_bytes(plistlib.dumps({"Label": config.OLD_LABEL}))
-    assert service.setup_state(cfg(), loaded).kind == "old agent"
 
 
 def test_destination_problems(backup):
@@ -69,12 +65,24 @@ def test_destination_problems(backup):
     assert "isn't there" in service.destination_problem(c)
 
 
+def test_without_an_export_folder_nothing_is_set_up(backup, monkeypatch):
+    # No built-in folder (Phase 14): nothing runs until one is chosen.
+    monkeypatch.delenv("PBM_DEST")
+    backup.install_app()
+    assert service.destination_problem(cfg()) == service.NO_FOLDER
+    check = service.setup_check(cfg())
+    assert not check.allowed and check.message == service.NO_FOLDER
+    with pytest.raises(PbmError, match="No export folder"):
+        service.set_up(cfg())
+    assert backup.calls() == [] and not cfg().settings.exists()
+
+
 def test_set_up_writes_defaults_and_registers(backup):
     backup.install_app()
     message = service.set_up(cfg())
     assert "set up" in message and "Default settings saved" in message
     assert backup.calls() == ["service register"]
-    assert cfg().settings.read_text() == "skip_shared_albums=yes\nmissing_is_failure=yes\n"
+    assert cfg().settings.read_text().startswith("skip_shared_albums=yes\nmissing_is_failure=yes\n")
 
 
 def test_set_up_never_overwrites_settings(backup):
@@ -173,99 +181,10 @@ def test_uninstall_refused_while_the_lock_is_held(backup, monkeypatch):
     assert backup.calls() == []
 
 
-def legacy(backup):
-    folder = backup.root / "legacy"
-    folder.mkdir()
-    (folder / "agent.plist").write_bytes(plistlib.dumps({"Label": config.OLD_LABEL}))
-    (folder / "backup.sh").write_text("#!/bin/bash\n")
-    return folder
-
-
-REGISTERED = str(Path(__file__).parent / "fixtures" / "launchctl" / "registered.txt")
-
-
-def test_migrate_boots_out_registers_then_removes_the_old_files(backup, monkeypatch):
-    backup.install_app()
-    old = legacy(backup)
-    backup.launchctl(monkeypatch, "idle.txt")
-    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_REGISTERED", REGISTERED)
-    c = cfg()
-    assert c.legacy
-    assert "now runs as" in service.migrate(c, checks=2, interval=0)
-    assert backup.calls() == [f"bootout {c.domain} {old / 'agent.plist'}", "service register"]
-    assert list(old.iterdir()) == []
-    assert not cfg().legacy
-
-
-def test_migrate_refused_while_running(backup, monkeypatch):
-    backup.install_app()
-    old = legacy(backup)
-    backup.launchctl(monkeypatch, "running.txt")
-    with pytest.raises(PbmError, match="running now"):
-        service.migrate(cfg())
-    assert backup.calls() == [] and len(list(old.iterdir())) == 2
-
-
-def test_migrate_puts_the_old_agent_back_if_registering_fails(backup, monkeypatch):
-    backup.install_app()
-    old = legacy(backup)
-    backup.launchctl(monkeypatch, "idle.txt")
-    monkeypatch.setenv("FAKE_SERVICE_FAIL", "register")
-    c = cfg()
-    with pytest.raises(PbmError, match="Operation not permitted"):
-        service.migrate(c, checks=2, interval=0)
-    assert backup.calls() == [f"bootout {c.domain} {old / 'agent.plist'}", "service register",
-                              "service unregister", f"bootstrap {c.domain} {old / 'agent.plist'}"]
-    assert len(list(old.iterdir())) == 2          # nothing removed
-
-
-def test_migrate_stops_if_bootout_fails(backup, monkeypatch):
-    backup.install_app()
-    old = legacy(backup)
-    backup.launchctl(monkeypatch, "idle.txt")
-    monkeypatch.setenv("FAKE_LAUNCHCTL_BOOT_STATUS", "5")
-    with pytest.raises(PbmError, match="bootout failed"):
-        service.migrate(cfg(), checks=2, interval=0)
-    assert len(backup.calls()) == 1 and len(list(old.iterdir())) == 2
-
-
 def test_reregister(backup):
     backup.install_app()
     assert service.reregister(cfg()).status == "enabled"
     assert backup.calls() == ["service unregister", "service register"]
-
-
-def test_migrate_puts_the_old_agent_back_if_launchd_does_not_load_the_job(backup, monkeypatch):
-    # What this Mac showed: SMAppService says "enabled" while the old agent
-    # holds the label, so register succeeds without loading anything.
-    backup.install_app()
-    old = legacy(backup)
-    backup.launchctl(monkeypatch, "idle.txt")      # no managed_by: still the old agent
-    (backup.root.parent / "service-state").write_text("1")
-    c = cfg()
-    with pytest.raises(PbmError, match="didn't load it"):
-        service.migrate(c, checks=3, interval=0)
-    assert backup.calls() == [f"bootout {c.domain} {old / 'agent.plist'}", "service register",
-                              "service unregister", f"bootstrap {c.domain} {old / 'agent.plist'}"]
-    assert len(list(old.iterdir())) == 2          # nothing removed
-
-
-def test_migrate_waiting_for_approval_says_so_and_puts_the_old_agent_back(backup, monkeypatch):
-    backup.install_app()
-    old = legacy(backup)
-    backup.launchctl(monkeypatch, "idle.txt")
-    monkeypatch.setenv("FAKE_SERVICE_REGISTERS_AS", "2")
-    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_REGISTERED", REGISTERED)
-    with pytest.raises(PbmError, match="Login Items"):
-        service.migrate(cfg(), checks=2, interval=0)
-    assert backup.calls()[-1].startswith("bootstrap") and len(list(old.iterdir())) == 2
-
-
-def test_app_job_loaded_needs_managed_by(backup, monkeypatch):
-    backup.launchctl(monkeypatch, "idle.txt")
-    assert not service.app_job_loaded(cfg(), checks=1)
-    backup.launchctl(monkeypatch, "registered.txt")
-    assert service.app_job_loaded(cfg(), checks=1)
 
 
 # --- choosing a destination (Phase 7) ------------------------------------------
@@ -364,9 +283,8 @@ def test_first_refusal_waits_without_reregistering(backup, monkeypatch):
     agent = service.launchd.read(cfg().launchctl, cfg().target)
     state = service.setup_state(cfg(), agent)
     assert state.kind == "refused" and state.kind in service.LOADED_KINDS
-    assert "Run Backup Now once more" in state.text and "Fix Backup Job" in state.text
-    assert "click nothing else" in state.text and "will appear when macOS is ready" in state.text
-    with pytest.raises(PbmError, match="Run Backup Now once more"):
+    assert "was updated" in state.text and "reconnecting scheduled backups" in state.text
+    with pytest.raises(PbmError, match="reconnecting scheduled backups"):
         service.fix_job(cfg(), interval=0)
     assert backup.calls() == []                            # launchd only: nothing else asked
 
@@ -376,25 +294,122 @@ def test_a_record_that_needs_updating_is_ready_to_fix(backup, monkeypatch):
     backup.launchctl(monkeypatch, "needs_update.txt")
     agent = service.launchd.read(cfg().launchctl, cfg().target)
     state = service.setup_state(cfg(), agent)
-    assert state.kind == "needs fix" and "has now made a record" in state.text
-    assert service.fix_job(cfg(), interval=0).startswith("Fixed")
+    assert state.kind == "needs fix" and "reconnecting scheduled backups" in state.text
+    assert service.fix_job(cfg(), interval=0).startswith("Done")
     assert backup.calls() == ["service unregister", "service register"]
 
 
 def test_fix_registers_again_and_sees_the_new_record(backup, monkeypatch):
     refused_job(backup, monkeypatch)
-    assert service.fix_job(cfg(), interval=0).startswith("Fixed")
+    assert service.fix_job(cfg(), interval=0).startswith("Done")
     assert backup.calls() == ["service unregister", "service register"]
 
 
 def test_fix_says_when_macos_has_no_new_record_yet(backup, monkeypatch):
     refused_job(backup, monkeypatch, remade=False)
-    with pytest.raises(PbmError, match="hasn't made a record for the new build yet") as error:
+    with pytest.raises(PbmError, match="hasn't finished checking") as error:
         service.fix_job(cfg(), checks=2, interval=0)
-    assert "resets macOS's count" in str(error.value)
-    assert "twice in a row" in str(error.value)
-    assert "Wait until Fix Backup Job… appears before using it" in str(error.value)
+    assert "tries again in a minute" in str(error.value)
     assert backup.calls() == ["service unregister", "service register"]
+
+
+# --- Finishing an update (Phase 14, automatic): setup.finish_update ---------------
+
+def finished_version():
+    from pbm import preferences
+    return preferences.read_finished(cfg().preferences)
+
+
+def test_finish_update_after_one_refusal_retries_then_fixes(backup, monkeypatch):
+    # One refused start: ask launchd for the second (no Run Backup Now
+    # request), wait for it to show, then register again.
+    from pbm import setup
+    refused_job(backup, monkeypatch, ready=False)
+    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_KICKED", str(PRINTS / "needs_update.txt"))
+    assert setup.finish_update(cfg(), interval=0, version="9.9").startswith("Done")
+    assert backup.calls() == [f"kickstart {cfg().target}", "service unregister",
+                              "service register", "photos request"]
+    assert not cfg().run_now.exists() and finished_version() == "9.9"
+
+
+def test_finish_update_after_two_refusals_only_fixes(backup, monkeypatch):
+    from pbm import setup
+    refused_job(backup, monkeypatch)
+    assert setup.finish_update(cfg(), interval=0, version="9.9").startswith("Done")
+    assert backup.calls() == ["service unregister", "service register", "photos request"]
+
+
+def test_finish_update_waits_for_the_second_refusal_and_never_registers_early(backup,
+                                                                              monkeypatch):
+    # launchd still shows the first refusal after the retry: stop without
+    # registering, which would reset macOS's count; nothing is saved.
+    from pbm import setup
+    refused_job(backup, monkeypatch, ready=False)
+    with pytest.raises(PbmError, match="hasn't finished checking"):
+        setup.finish_update(cfg(), checks=3, interval=0, version="9.9")
+    assert backup.calls() == [f"kickstart {cfg().target}"]
+    assert finished_version() != "9.9"
+
+
+def test_a_new_version_starts_a_check_and_saves_when_it_ran(backup, monkeypatch):
+    # The first opening of a version asks for an ordinary start; it ran
+    # (launchd's run count went up without a refusal), so nothing else is done.
+    from pbm import setup
+    backup.install_app()
+    backup.launchctl(monkeypatch, "through_app.txt")
+    ran = backup.root / "ran.txt"
+    ran.write_text((PRINTS / "through_app.txt").read_text().replace("runs = 13", "runs = 14"))
+    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_KICKED", str(ran))
+    assert setup.finish_update(cfg(), interval=0, version="9.9") is None
+    calls = [f"kickstart {cfg().target}", "photos request"]   # asked while the user is there
+    assert backup.calls() == calls and not cfg().run_now.exists()
+    assert finished_version() == "9.9"
+    assert setup.finish_update(cfg(), interval=0, version="9.9") is None   # once only
+    assert backup.calls() == calls
+
+
+def test_a_new_version_whose_start_is_refused_finishes_the_update(backup, monkeypatch):
+    # The first ordinary start is refused, then the second; then Fix.
+    from pbm import setup
+    backup.install_app()
+    (backup.root.parent / "service-state").write_text("1")
+    backup.launchctl(monkeypatch, "through_app.txt")
+    refused = backup.root / "refused.txt"
+    refused.write_text((PRINTS / "refused.txt").read_text())
+    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_KICKED", str(refused))
+    calls = []
+    def second(seconds):
+        # After the second kickstart, launchd shows the second refusal.
+        if backup.calls().count(f"kickstart {cfg().target}") == 2 and not calls:
+            calls.append(1)
+            refused.write_text((PRINTS / "needs_update.txt").read_text())
+    after = backup.root / "after.txt"
+    after.write_text((PRINTS / "through_app.txt").read_text().replace(
+        "EEEEEEEE-0000-4000-8000-000000000005", NEW))
+    monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT_REREGISTERED", str(after))
+    config.load().lock.write_bytes(b"")
+    assert setup.finish_update(cfg(), interval=0, sleep=second, version="9.9").startswith("Done")
+    assert backup.calls() == [f"kickstart {cfg().target}", f"kickstart {cfg().target}",
+                              "service unregister", "service register", "photos request"]
+    assert finished_version() == "9.9"
+
+
+def test_finish_update_saves_when_not_set_up(backup, monkeypatch):
+    from pbm import setup
+    backup.install_app()
+    backup.launchctl(monkeypatch, None)
+    assert setup.finish_update(cfg(), interval=0, version="9.9") is None
+    assert backup.calls() == [] and finished_version() == "9.9"
+
+
+def test_start_check_only_when_refused_if_asked(backup, monkeypatch):
+    # The second start is asked only while launchd shows the first refusal.
+    from pbm import controls
+    backup.install_app()
+    backup.launchctl(monkeypatch, "through_app.txt")
+    with pytest.raises(PbmError, match="isn't waiting to be started"):
+        controls.start_check(cfg(), refused_only=True)
+    assert backup.calls() == []
 
 
 def test_fix_refuses_without_a_refused_start(backup, monkeypatch):
@@ -416,3 +431,34 @@ def test_fix_refuses_while_running_and_while_the_lock_is_held(backup, monkeypatc
         with pytest.raises(PbmError, match="holds the backup's lock"):
             service.fix_job(cfg(), interval=0)
     assert backup.calls() == []
+
+
+def test_photos_access_reads_the_launchers_answer(backup, monkeypatch):
+    from pbm import setup
+    backup.install_app()
+    monkeypatch.setenv("FAKE_PHOTOS", "0")
+    assert setup.photos_access(cfg()) == 0
+    assert setup.photos_access(cfg(), request=True) == 0
+    assert backup.calls() == ["photos status", "photos request"]
+
+
+def test_after_an_update_photos_access_is_asked_only_with_a_photos_backup(backup, monkeypatch):
+    # Folder backups only (main is the removed record of a first launch since
+    # 2026-12-22): no Photos request, and each backup's folders are looked in.
+    from pbm import setup
+    backup.install_app()
+    source = backup.root / "source"
+    source.mkdir()
+    cfg().settings.write_bytes(settings.DELETED_RECORD)
+    settings.create_backup(cfg(), settings.Options(name="Docs", kind="folder", source=str(source),
+                                                   destination=str(backup.root / "dest")))
+    looked = []
+    real = os.scandir
+    monkeypatch.setattr(os, "scandir", lambda path: (looked.append(str(path)), real(path))[1])
+    setup.ask_for_access(cfg())
+    assert backup.calls() == []
+    assert looked[-2:] == [str(source), str(backup.root / "dest")]
+    settings.create_backup(cfg(), settings.Options(name="Photos",
+                                                   destination=str(backup.root / "dest")))
+    setup.ask_for_access(cfg())
+    assert backup.calls() == ["photos request"]

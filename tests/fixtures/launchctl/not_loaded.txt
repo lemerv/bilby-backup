@@ -1,2 +1,2 @@
 Bad request.
-Could not find service "local.photos-backup.job" in domain for user gui: 501
+Could not find service "io.github.lemerv.bilby-backup.job" in domain for user gui: 501

@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -71,7 +72,9 @@ def test_not_running_shows_the_last_runs_end(backup, monkeypatch, fixture, kind)
     backup.launchctl(monkeypatch, "idle.txt")
     backup.log(fixture)
     s = monitor().refresh()
-    assert s.kind.value is kind
+    # Not running: a failure shows as such; otherwise what's due next (no
+    # success marker here, so the first export).
+    assert s.kind.value is (kind if kind is Kind.FAILED else Kind.FIRST)
     assert s.progress is None   # an ended run's progress is history, never current
     assert s.last_result is not None
 
@@ -87,14 +90,14 @@ def test_failed_says_why(backup, monkeypatch):
 def test_idle_without_logs(backup, monkeypatch):
     backup.launchctl(monkeypatch, "never_ran.txt")
     s = monitor().refresh()
-    assert s.kind.value is Kind.IDLE and s.run is None and s.last_result is None
+    assert s.kind.value is Kind.FIRST and s.run is None and s.last_result is None
 
 
 def test_not_loaded(backup, monkeypatch):
     backup.launchctl(monkeypatch, None)
     backup.log("completed.log")
     s = monitor().refresh()
-    assert s.kind.value is Kind.COMPLETED
+    assert s.kind.value is Kind.FIRST
     assert s.agent.value.loaded is False
     assert not any("isn't loaded" in n for n in s.notes)   # the setup callout explains it
 
@@ -142,11 +145,6 @@ def test_weekly_schedule_and_destination_follow_the_settings(backup, monkeypatch
                              f"destination={backup.root / 'elsewhere'}\n")
     backup.marker("2026-11-08 02:10")                              # a Sunday
     wednesday = datetime(2026, 11, 11, 9, 0)
-    # An installed script that doesn't read the schedule: daily from 00:00.
-    script.write_text('SETTINGS_FILE="$HOME/x"\n')
-    s = monitor().refresh(wednesday)
-    assert s.schedule == Options() and not s.skipped_period
-    assert s.destination == str(backup.root / "dest") and s.destination_there
     script.write_text('SETTINGS_FILE="$HOME/x"\nUNAVAILABLE_FILE="$HOME/y"\n')
     s = monitor().refresh(wednesday)
     assert s.schedule.frequency == "weekly" and s.skipped_period
@@ -160,7 +158,7 @@ def test_weekly_schedule_and_destination_follow_the_settings(backup, monkeypatch
 def test_interval_falls_back_to_the_plist(backup, monkeypatch, tmp_path):
     import plistlib
     plist = backup.root / "agent.plist"
-    plist.write_bytes(plistlib.dumps({"Label": "local.photos-backup.job",
+    plist.write_bytes(plistlib.dumps({"Label": "io.github.lemerv.bilby-backup.job",
                                       "StartInterval": 600}))
     backup.launchctl(monkeypatch, "no_interval.txt")
     s = monitor().refresh()
@@ -192,7 +190,7 @@ def test_a_new_log_is_picked_up(backup, monkeypatch):
     backup.launchctl(monkeypatch, "idle.txt")
     backup.log("completed.log", "backup-2026-11-07_03-00-00.log")
     m = monitor()
-    assert m.refresh().kind.value is Kind.COMPLETED
+    assert m.refresh().kind.value is Kind.FIRST
     backup.launchctl(monkeypatch, "running.txt")
     fresh(backup.log("interrupted.log", "backup-2026-11-08_03-16-02.log"))
     s = m.refresh()
@@ -224,11 +222,10 @@ def test_exit_zero_with_missing_completes_and_records_run_settings(backup, monke
     backup.launchctl(monkeypatch, "idle.txt")
     backup.log("completed_missing.log")
     s = monitor().refresh()
-    assert s.kind.value is Kind.COMPLETED
-    assert "Completed, 450 missing" in s.detail
+    assert s.kind.value is Kind.FIRST          # no success marker in this test
     assert s.last_result.value.options == Options(True, False)
     text = "\n".join(status.describe(s))
-    assert "Status:        Completed, 450 missing" in text
+    assert "Last result:   Completed, 450 missing" in text
     assert "Run settings:  Shared albums skipped   [" in text
     assert "\n               Missing items don't fail the run" in text
 
@@ -253,12 +250,13 @@ def test_retried_run_is_judged_by_its_last_summary(backup, monkeypatch, fixture,
     backup.launchctl(monkeypatch, "idle.txt")
     backup.log(fixture)
     s = monitor().refresh()
-    assert s.kind.value is kind
+    assert s.kind.value is (kind if kind is Kind.FAILED else Kind.FIRST)
     r = s.last_result.value
     assert r.count("error") == errors and r.retry_text.startswith("First pass: 2 errors")
     if kind is Kind.FAILED:
         # The reason is the second pass's, not an error the retry fixed.
-        assert s.detail.endswith("ERROR: Export reported missing files or errors")
+        # (The installed script adds its retry note after it.)
+        assert ": ERROR: Export reported missing files or errors. " in s.detail
     assert r.retry_text in "\n".join(status.describe(s))
 
 
@@ -272,3 +270,21 @@ def test_status_carries_manual_request_from_log(backup, monkeypatch, manual):
     s = monitor().refresh()
     assert s.last_result.value.requested_text == ("2026-11-08 03:16:00" if manual else None)
     assert ("Started by Run Backup Now" in "\n".join(status.describe(s))) == manual
+
+
+def test_no_export_folder_chosen(backup, monkeypatch):
+    # No built-in folder (Phase 14): the status says so, and nothing reads "".
+    monkeypatch.delenv("PBM_DEST")
+    backup.launchctl(monkeypatch, "idle.txt")
+    s = monitor().refresh()
+    assert s.kind.value is Kind.UNAVAILABLE and "No export folder" in s.detail
+    assert s.destination == "" and s.destination_there is False
+    assert "Export folder: none chosen" in status.describe(s)
+
+
+def test_opening_an_unchosen_folder_is_refused(tmp_path, monkeypatch):
+    from pbm import controls
+    from pbm.core import PbmError
+    monkeypatch.chdir(tmp_path)   # Path("") is "." : never open the current folder
+    with pytest.raises(PbmError, match="No export folder"):
+        controls.open_folder(Path(""), runner=lambda *a, **k: pytest.fail("ran"))

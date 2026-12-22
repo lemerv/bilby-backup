@@ -24,7 +24,7 @@ def test_the_launchers_answer_is_kept_for_ten_seconds(monkeypatch):
     now = [100.0]
     refresher = Refresher(monitor=SimpleNamespace(), history=SimpleNamespace(),
                           clock=lambda: now[0])
-    cfg = SimpleNamespace(legacy=False)
+    cfg = SimpleNamespace()
     assert refresher.setup_state(cfg, GONE).kind == "not set up"
     now[0] += 9.9
     refresher.setup_state(cfg, GONE)
@@ -37,7 +37,7 @@ def test_the_launchers_answer_is_kept_for_ten_seconds(monkeypatch):
 def test_a_recheck_asks_at_once_and_a_loaded_job_is_never_kept(monkeypatch):
     asked = counting(monkeypatch)
     refresher = Refresher(monitor=SimpleNamespace(), history=SimpleNamespace(), clock=lambda: 0.0)
-    cfg = SimpleNamespace(legacy=False)
+    cfg = SimpleNamespace()
     refresher.setup_state(cfg, GONE)
     refresher.recheck_setup = True
     refresher.setup_state(cfg, GONE)

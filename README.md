@@ -28,7 +28,7 @@ Bilby Backup isn't notarized by Apple (that needs a paid developer account), so 
 
 You only need to do this once for each version.
 
-On first launch, Bilby Backup explains what it will set up and asks before doing it. macOS will then ask you to allow it in Login Items (so backups can run in the background) and, at the first backup, for access to Photos and to iCloud Drive or your drive.
+On first launch, Bilby Backup asks what to back up (your Photos library or a folder) and where. macOS will then ask you to allow it in Login Items (so backups can run in the background) and, at the first backup, for access to Photos or the folder, and to iCloud Drive or your drive.
 
 **Uninstalling:** in the app, choose **Stop Scheduled Backups…**, then delete the app. Your backups, settings and logs stay where they are.
 
@@ -54,10 +54,16 @@ To run the window from the checkout:
 .venv/bin/python -m pbm
 ```
 
-To build and install the app with its backup script and background job (it shows what will change and asks first):
+To build the app and install it in `/Applications` (it shows what will change and asks first; the app installs its backup script on first launch):
 
 ```sh
 .venv/bin/pbm install-app
+```
+
+To build the app and its DMG into `dist/` without installing anything ([docs/releasing.md](docs/releasing.md)):
+
+```sh
+.venv/bin/pbm build-app && .venv/bin/pbm build-dmg
 ```
 
 ### Tests
@@ -77,6 +83,7 @@ Tests never touch your real backup: they run in a temporary home folder, with st
 - [docs/backup-system.md](docs/backup-system.md): the backup script, its files and its log format
 - [docs/architecture.md](docs/architecture.md): how the code is organised and the rules for new code
 - [docs/new-mac.md](docs/new-mac.md): moving to a new Mac
+- [docs/releasing.md](docs/releasing.md): making a release
 - [CLAUDE.md](CLAUDE.md) and [plan.md](plan.md): how the project is developed, and what's next
 
 ## Licence

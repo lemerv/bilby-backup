@@ -1,8 +1,11 @@
 # `python -m pbm` (or `pbm`): the window. `python -m pbm status`: the status
 # as the dashboard shows it, printed once, with where each part came from.
-# `pbm install-app`: builds the app bundle (pbm/install_app.py), with the
-# backup's job inside; asks before changing anything, then offers to move the
-# old LaunchAgent into the app or to set the backup up.
+# `pbm install-app`: builds the app bundle (pbm/build_app.py) and installs it
+# (pbm/install_app.py), with the backup's job inside; asks before changing
+# anything, then offers to move the old LaunchAgent into the app or to set the
+# backup up. `pbm build-app`: builds the bundle into dist/ only, as a release
+# does; it installs nothing and changes nothing in the backup. `pbm build-dmg`:
+# the release's disk image of that build, into dist/ (pbm/build_dmg.py).
 # The front end: the only place outside the GUI that prints.
 
 from __future__ import annotations
@@ -10,13 +13,17 @@ from __future__ import annotations
 import sys
 from typing import Optional, Sequence
 
-USAGE = """usage: pbm [status | install-app]
+USAGE = """usage: pbm [status | build-app | build-dmg | install-app]
 
-  pbm              open the Photos Backup window
+  pbm              open the Bilby Backup window
   pbm status       print the backup's status once (read-only)
-  pbm install-app  build ~/Applications/Photos Backup.app, which opens
-                   the window with this project's .venv and holds the backup's
-                   job; shows what changes and asks first"""
+  pbm build-app    build the self-contained app into dist/, as a release
+                   does; installs nothing
+  pbm build-dmg    make the downloadable disk image of dist/Bilby
+                   Backup.app, and its .sha256, in dist/
+  pbm install-app  build the app and install it as /Applications/Bilby
+                   Backup.app, which holds the backup's job; shows what
+                   changes and asks first"""
 
 
 def status() -> int:
@@ -46,22 +53,21 @@ def ask(question: str) -> bool:
 
 def install_app() -> int:
     # Builds the app, showing what changes in the backup and asking first;
-    # then, separately, offers to migrate the old LaunchAgent or set up.
+    # then, separately, offers to set up.
     from pathlib import Path
 
     from pbm import config, service
     from pbm.core import PbmError
-    from pbm.install_app import FOLDER, backup_changes, build_app, describe_changes, \
+    from pbm.install_app import FOLDER, backup_changes, describe_changes, install, \
         plan_install, signature_text, signing_text
     try:
         plan = plan_install(Path(FOLDER))
         cfg = config.load()
         changes = backup_changes(plan, cfg)
         print(f"{'Replacing' if plan.exists else 'Building'} {plan.app}")
-        print(f"  runs {plan.venv} with {plan.python_library}")
+        print("  self-contained: its own Python, PySide6, osxphotos and rsync, from the "
+              "pinned versions (packaging/versions.toml)")
         print(f"  {signing_text(plan)}")
-        for old in plan.old:
-            print(f"  then removes {old} (this app's earlier name)")
         print()
         for line in describe_changes(changes):
             print(line)
@@ -75,18 +81,15 @@ def install_app() -> int:
 
         def around_swap(swap) -> None:
             with service.held_lock(cfg):
-                if changes.retire:
-                    service.retire_earlier(cfg)   # through the installed launcher
                 swap()
                 if changes.reregister:
                     service.reregister(config.load())
-        signature = build_app(plan, around_swap=around_swap)
+        print("\nBuilding: the first build downloads about 150 MB and takes a few minutes.")
+        signature = install(plan, around_swap=around_swap)
         print(f"Done. Open it from {plan.app.parent} or Spotlight; drag it to the Dock to keep "
               "it.")
         if note := signature_text(signature):
             print(note)
-        if changes.legacy:
-            return migrate()
         if changes.offer_setup:
             return set_up()
     except PbmError as exc:
@@ -95,16 +98,34 @@ def install_app() -> int:
     return 0
 
 
-def migrate() -> int:
-    from pbm import config, service
-    print("\nThe backup still runs from the old LaunchAgent. Moving it into the app: boots it "
-          "out, registers the app's job (the same schedule, lock, logs, settings and "
-          "export database), then removes the old script and plist. Nothing is exported now.")
-    if not ask("Move the backup into the app now?"):
-        print("Not moved: the old LaunchAgent keeps running the backup. Run install-app again "
-              "to move it later.")
-        return 0
-    print(service.migrate(config.load()))
+def build_app() -> int:
+    # Builds dist/<name>.app; nothing is installed, registered or started.
+    from pbm import build_app, config
+    from pbm.core import PbmError
+    from pbm.install_app import signing_identity
+    identity = signing_identity()
+    print(f"Building into {config.DIST}, signed "
+          f"{'with ' + config.SIGNING_IDENTITY if identity else 'ad hoc'}. The first "
+          "build downloads about 150 MB and takes a few minutes.")
+    try:
+        app = build_app.build_dist(identity)
+    except PbmError as exc:
+        print(f"pbm build-app: {exc}", file=sys.stderr)
+        return 1
+    print(f"Built {app} ({build_app.size_of(app) / 1e6:.0f} MB).")
+    return 0
+
+
+def build_dmg() -> int:
+    # dist/<name>-<version>-arm64.dmg from dist/<name>.app; installs nothing.
+    from pbm import build_dmg, config
+    from pbm.core import APP_NAME, PbmError
+    try:
+        dmg = build_dmg.build_dmg(config.DIST / f"{APP_NAME}.app")
+    except PbmError as exc:
+        print(f"pbm build-dmg: {exc}", file=sys.stderr)
+        return 1
+    print(f"Made {dmg} ({dmg.stat().st_size / 1e6:.0f} MB) and {dmg.name}.sha256.")
     return 0
 
 
@@ -134,6 +155,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return status()
     if args == ["install-app"]:
         return install_app()
+    if args == ["build-app"]:
+        return build_app()
+    if args == ["build-dmg"]:
+        return build_dmg()
     if args in (["-h"], ["--help"], ["help"]):
         print(USAGE)
         return 0

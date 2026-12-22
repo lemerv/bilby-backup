@@ -2,10 +2,12 @@
 
 set -o pipefail
 
-DEST="$HOME/Library/Mobile Documents/com~apple~CloudDocs/# Pictures/iCloud Photos Export"
-DB="$HOME/.local/share/osxphotos/.osxphotos_export.db"
-STATE_DIR="$HOME/.local/share/osxphotos"
-LOG_DIR="$HOME/Library/Logs/osxphotos-backup"
+# No built-in export folder (Phase 14): each backup's settings name theirs
+# (destination=), and a backup without one stops, as for a missing folder.
+DEST=
+STATE_DIR="$HOME/Library/Application Support/Bilby Backup"
+DB="$STATE_DIR/export.db"
+LOG_DIR="$HOME/Library/Logs/Bilby Backup"
 SUCCESS_FILE="$STATE_DIR/last-successful-backup"
 SETTINGS_FILE="$STATE_DIR/backup-settings"
 UNAVAILABLE_FILE="$STATE_DIR/destination-unavailable"
@@ -19,16 +21,14 @@ BACKUPS_DIR="$STATE_DIR/backups"
 ACTIVE_FILE="$STATE_DIR/active"
 # Each run's per-file report sits beside its log: backup-<time>.csv (Phase 9).
 REPORT_EXTENSION=csv
-# Phase 9c: a backup that's off runs only for a Run Backup Now request, once,
-# never on its schedule. The app looks for this declaration before it offers
-# Run Backup Now for an off backup.
-REQUESTS_RUN_WHILE_OFF=yes
-# Capability evidence for the app; no launcher or job change is needed.
-STOP_AND_PAUSE=yes
-FOLDER_BACKUPS=yes
-KEEP_REMOVED_SETTING=yes
-CLEANUP_PROPOSALS=yes
-FOLDER_RSYNC=/opt/homebrew/bin/rsync
+# Folder backups need GNU rsync 3: the app's own (first on the job's PATH,
+# Phase 14), else Homebrew's. Never macOS's /usr/bin/rsync (openrsync), which
+# lacks options the mirror uses.
+FOLDER_RSYNC=$(command -v rsync)
+case "$FOLDER_RSYNC" in
+    */Contents/Resources/bin/rsync|/opt/homebrew/bin/rsync) ;;
+    *) FOLDER_RSYNC=/opt/homebrew/bin/rsync ;;
+esac
 FOLDER_RSYNC=${PBM_FOLDER_RSYNC:-$FOLDER_RSYNC}
 
 mkdir -p "$LOG_DIR" "$STATE_DIR"
@@ -88,6 +88,8 @@ FREQUENCY=daily
 WEEKDAY=sun
 START_HOUR=0
 KEEP_REMOVED=yes
+# The removal stop's share of the mirror, used only with keep_removed=no.
+REMOVAL_STOP=10
 PAUSED_UNTIL=
 # Phase 9: what's included and the sidecar metadata. The defaults are the
 # behaviour before Phase 9. Albums: none means the whole library. (Not
@@ -130,6 +132,7 @@ if [ -e "$SETTINGS_FILE" ]; then
                     WEEKDAY=${LINE#*=} ;;
                 start_hour=[0-9]|start_hour=1[0-9]|start_hour=2[0-3]) START_HOUR=${LINE#*=} ;;
                 keep_removed=yes|keep_removed=no) KEEP_REMOVED=${LINE#*=} ;;
+                removal_stop=5|removal_stop=[1-9][05]|removal_stop=never) REMOVAL_STOP=${LINE#*=} ;;
                 paused_until=resume) PAUSED_UNTIL=resume ;;
                 paused_until=*)
                     VALUE=${LINE#*=}
@@ -237,9 +240,11 @@ read_request() {
     fi
 }
 
-# On, or off with a valid request (after read_request). Removed is checked apart.
+# On, or off with a valid request (after read_request): a backup that's off
+# runs only for a Run Backup Now request, once, never on its schedule (Phase
+# 9c). Removed is checked apart.
 wanted() {
-    [ "$ENABLED" = yes ] || { [ "$REQUESTS_RUN_WHILE_OFF" = yes ] && [ "$RUN_AGAIN" = yes ]; }
+    [ "$ENABLED" = yes ] || [ "$RUN_AGAIN" = yes ]
 }
 
 # Reset every path for a turn; no settings or early exit leaks to another.
@@ -253,7 +258,7 @@ paths() {
         STATE_DIR="$BACKUPS_DIR/$ID"
         LOG_DIR="$MAIN_LOGS/$ID"
     fi
-    DB="$STATE_DIR/.osxphotos_export.db"
+    DB="$STATE_DIR/export.db"
     SUCCESS_FILE="$STATE_DIR/last-successful-backup"
     SETTINGS_FILE="$STATE_DIR/backup-settings"
     UNAVAILABLE_FILE="$STATE_DIR/destination-unavailable"
@@ -298,7 +303,7 @@ record_failure() {
 
 volume_uuid() (
     set +m # diskutil stays in this helper's process group for Stop
-    OUTPUT=$(mktemp -t osxphotos-backup-volume) || exit 1
+    OUTPUT=$(mktemp -t bilby-backup-volume) || exit 1
     trap 'rm -f "$OUTPUT"' EXIT
     # diskutil answers only for a disk or mount point, never a folder inside
     # it ("Could not find disk"), so ask for the device holding the folder.
@@ -591,7 +596,7 @@ copy_folder() {
     COUNTS=$(sed -n 's/^Folder inventory: source=\([0-9]*\) mirror=\([0-9]*\) bytes=\([0-9]*\)$/\1 \2 \3/p' "$LOG" | tail -n 1)
     read -r SOURCE_COUNT MIRROR_COUNT SOURCE_BYTES <<< "$COUNTS"
     if [ -z "$SOURCE_COUNT" ] || [ ! -x "$FOLDER_RSYNC" ]; then
-        echo "ERROR: Install Homebrew rsync before running a folder backup" >> "$LOG"
+        echo "ERROR: rsync isn't there for folder backups: reinstall Bilby Backup" >> "$LOG"
         echo "Backup finished: $(date), exit code: 1" >> "$LOG"
         return 1
     fi
@@ -629,9 +634,14 @@ copy_folder() {
         ALLOW_REMOVALS=no
     fi
     echo "Folder preview: removals=$REMOVALS mirror=$MIRROR_COUNT source=$SOURCE_COUNT transfers=${TRANSFERS:-0}" >> "$LOG"
-    if [ "$ALLOW_REMOVALS" != yes ] && [ "$MIRROR_COUNT" -gt 0 ] &&
-       { [ "$SOURCE_COUNT" -eq 0 ] || [ "$((REMOVALS * 100))" -gt "$((MIRROR_COUNT * 10))" ]; }; then
-        echo "Folder brake: removals=$REMOVALS mirror=$MIRROR_COUNT" >> "$LOG"
+    # Only an exact mirror stops (user, 2026-12-22): with keep_removed=yes the
+    # deleted files go into Removed, so nothing is lost. REMOVAL_STOP=never
+    # never stops, not even for an empty source.
+    if [ "$ALLOW_REMOVALS" != yes ] && [ "$KEEP_REMOVED" = no ] &&
+       [ "$REMOVAL_STOP" != never ] && [ "$MIRROR_COUNT" -gt 0 ] &&
+       { [ "$SOURCE_COUNT" -eq 0 ] ||
+         [ "$((REMOVALS * 100))" -gt "$((MIRROR_COUNT * REMOVAL_STOP))" ]; }; then
+        echo "Folder brake: removals=$REMOVALS mirror=$MIRROR_COUNT limit=$REMOVAL_STOP" >> "$LOG"
         # Logged at most once a day, like an unavailable folder: later
         # scheduled checks today stay quiet; Run Backup Now previews again.
         echo "$NOW_DAY brake" > "$UNAVAILABLE_FILE"
@@ -757,7 +767,7 @@ SETTINGS_LINE="Settings: skip_shared_albums=$SKIP_SHARED_ALBUMS, missing_is_fail
 [ -z "$PAUSED_UNTIL" ] || SETTINGS_LINE="$SETTINGS_LINE, paused_until=$PAUSED_UNTIL"
 SETTINGS_LINE="$SETTINGS_LINE, destination=$DEST"
 if [ "$KIND" = folder ]; then
-    SETTINGS_LINE="Settings: kind=folder, source=$SOURCE, source_uuid=$SOURCE_UUID, frequency=$FREQUENCY, weekday=$WEEKDAY, start_hour=$START_HOUR, keep_removed=$KEEP_REMOVED"
+    SETTINGS_LINE="Settings: kind=folder, source=$SOURCE, source_uuid=$SOURCE_UUID, frequency=$FREQUENCY, weekday=$WEEKDAY, start_hour=$START_HOUR, keep_removed=$KEEP_REMOVED, removal_stop=$REMOVAL_STOP"
     [ -z "$PAUSED_UNTIL" ] || SETTINGS_LINE="$SETTINGS_LINE, paused_until=$PAUSED_UNTIL"
     SETTINGS_LINE="$SETTINGS_LINE, destination=$DEST"
 fi
@@ -773,11 +783,12 @@ settings_lines() {
 # failure, and no marker.
 UNAVAILABLE_REASON="$DEST"
 UNAVAILABLE_LABEL=Destination
+[ -n "$DEST" ] || UNAVAILABLE_REASON="no export folder is set (choose one in Settings)"
 WRONG_DRIVE=no
 if [ -n "$VOLUME_UUID" ] && [ -d "$DEST" ]; then
     # diskutil output is parsed, never evaluated or sourced. Tests stub diskutil.
     DISKUTIL=$(command -v diskutil) || DISKUTIL=/usr/sbin/diskutil
-    VOLUME_OUTPUT=$(mktemp -t osxphotos-backup-uuid) || exit 1
+    VOLUME_OUTPUT=$(mktemp -t bilby-backup-uuid) || exit 1
     run_wait volume_uuid > "$VOLUME_OUTPUT"
     UUID=$(cat "$VOLUME_OUTPUT")
     if [ "$UUID" != "$VOLUME_UUID" ]; then
@@ -792,7 +803,7 @@ if [ "$KIND" = folder ] && [ -d "$DEST" ] && [ "$WRONG_DRIVE" = no ]; then
         DISKUTIL=$(command -v diskutil) || DISKUTIL=/usr/sbin/diskutil
         # The destination's check may have made one already; cleanup removes only the last.
         [ -z "$VOLUME_OUTPUT" ] || rm -f "$VOLUME_OUTPUT"
-        VOLUME_OUTPUT=$(mktemp -t osxphotos-backup-uuid) || exit 1
+        VOLUME_OUTPUT=$(mktemp -t bilby-backup-uuid) || exit 1
         run_wait volume_uuid "$SOURCE" > "$VOLUME_OUTPUT"
         [ "$(cat "$VOLUME_OUTPUT")" = "$SOURCE_UUID" ] || SOURCE_THERE=no
     fi
@@ -963,7 +974,7 @@ deadlocked_paths() {
 if [ "$RESULT" -eq 0 ] && grep -q 'Resource deadlock avoided' "$LOG"; then
     FOUND=0
     DOWNLOADED=0
-    if DOWNLOAD_OUTPUT=$(mktemp -t osxphotos-backup-download); then
+    if DOWNLOAD_OUTPUT=$(mktemp -t bilby-backup-download); then
         : # the turn's EXIT trap also removes this temporary file
     else
         DOWNLOAD_OUTPUT=/dev/null

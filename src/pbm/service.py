@@ -1,7 +1,7 @@
 # The backup's job as the app's own (Phase 6): registering it with
-# SMAppService, removing it, migrating this Mac from the old LaunchAgent, and
-# the lock held while any of that happens. The only module that registers,
-# unregisters, boots out or takes backup.lock (tests/test_guards.py).
+# SMAppService, removing it, and the lock held while either happens. The
+# only module that registers, unregisters or takes backup.lock
+# (tests/test_guards.py).
 #
 # Registering needs the app's own process: SMAppService acts for the bundle of
 # the process that calls it. So each change runs the app's launcher with
@@ -41,10 +41,8 @@ from pbm.config import DISKUTIL, ICLOUD_DRIVE, MOUNT, Backup, Config
 from pbm.core import APP_NAME, PbmError, run
 
 SERVICE_TIMEOUT = 30   # seconds for the launcher to answer
-LAUNCHCTL_TIMEOUT = 30
 STATUSES = {0: "not registered", 1: "enabled", 2: "requires approval", 3: "not found"}
 LOGIN_ITEMS = "System Settings › General › Login Items & Extensions"
-MANAGED_BY = "com.apple.xpc.ServiceManagement"   # launchctl print's managed_by for the app's job
 LOAD_CHECKS = 10        # after registering, how often to look for the loaded job
 LOAD_INTERVAL = 0.5     # seconds between looks
 
@@ -183,7 +181,8 @@ def _check_removed_folder(cfg: Config, selected: Backup, archive: Path) -> None:
         options = settings.effective(scoped, document.options)
         # The archive sits beside a Photos export, so it may lie inside a folder
         # backup's source as that export may (agreed 2026-12-02).
-        if folders.overlaps(archive, settings.destination(scoped, options)) or (
+        folder = settings.destination(scoped, options)
+        if (folder is not None and folders.overlaps(archive, folder)) or (
                 options.source and folders.overlaps(archive, options.source)
                 and not folders.contains(options.source, archive)):
             raise PbmError(f'The Removed folder overlaps {options.name}’s source or destination. '
@@ -428,6 +427,8 @@ def destination_problem(cfg: Config) -> Optional[str]:
     # names: the export database is never opened. The folder is the one the
     # next run exports to (settings.destination).
     folder = settings.destination(cfg, settings.read(cfg).options)
+    if folder is None:
+        return NO_FOLDER
     if not os.path.isdir(folder):
         return (f"The export folder isn't there: {folder}. If it's in iCloud Drive, wait until "
                 "iCloud Drive has synced on this Mac; if it's on a drive or a network share, "
@@ -446,15 +447,18 @@ def destination_problem(cfg: Config) -> Optional[str]:
 
 # --- choosing a destination (Phase 7) --------------------------------------------
 
+NO_FOLDER = ("No export folder is chosen, so nothing is backed up. Choose one in "
+             "Settings › Backup options.")
+
 VOLUME_TIMEOUT = 10
 NETWORK_TYPES = ("smbfs", "afpfs", "nfs", "webdav", "cifs")
 ACCESS_NOTE = {
     "external": "It's on an external drive. When the drive isn't connected, each check skips "
-                "and logs it once a day. macOS may ask once whether Photos Backup may use files on "
+                "and logs it once a day. macOS may ask once whether Bilby Backup may use files on "
                 "removable volumes, during a background run; allow it, or the run fails.",
     "network": "It's on a network share. When the share isn't mounted (the NAS asleep, a "
                "different network), each check skips and logs it once a day; macOS doesn't "
-               "mount it for the backup. macOS may ask once whether Photos Backup may use files on "
+               "mount it for the backup. macOS may ask once whether Bilby Backup may use files on "
                "network volumes, during a background run; allow it, or the run fails.",
     "icloud": "It's in iCloud Drive: files are written on this Mac and iCloud uploads them on "
               "its own, which the app can't see.",
@@ -573,8 +577,8 @@ def source_check(cfg: Config, path: str, destination: str | None = None,
             return SourceCheck(path, document.error)
         options = document.options
         other = settings.destination(cfg, options)
-        if folders.overlaps(real, other) and not folders.source_may_hold(real, other,
-                                                                         options.kind):
+        if other is not None and folders.overlaps(real, other) and \
+                not folders.source_may_hold(real, other, options.kind):
             removed = ' (removed, its files kept)' if options.removed else ''
             return SourceCheck(path, f'The source overlaps the destination of '
                                f'{options.name}{removed}: {other}. Choose another folder.')
@@ -590,7 +594,7 @@ def source_check(cfg: Config, path: str, destination: str | None = None,
                 return SourceCheck(path, 'Not enough free space on this Mac for the first '
                                    'iCloud copy. Free space and try again.')
     except OSError as exc:
-        return SourceCheck(path, f"The source couldn't be read: {exc}. Allow Photos Backup access.")
+        return SourceCheck(path, f"The source couldn't be read: {exc}. Allow Bilby Backup access.")
     warning = None
     if destination and folders.same_place(source_volume,
                                           volume_info(os.path.realpath(destination), runner)):
@@ -608,7 +612,7 @@ def folder_destination_check(cfg: Config, path: str, options: settings.Options,
         return found
     source = source_check(cfg, options.source, path, runner)
     return replace(found, folder=True, problem=source.problem, warning=source.warning,
-                   has_export_db=os.path.lexists(cfg.marker),
+                   has_export_db=not adding and os.path.lexists(cfg.marker),
                    mirror_present=folders.mirror(path, options.source).is_dir())
 
 
@@ -642,7 +646,10 @@ def destination_check(cfg: Config, path: str, runner: Callable = run,
                                     f"{doc.options.name}: {doc.options.source}.")
         if mine:
             continue
-        other = os.path.realpath(settings.destination(cfg, doc.options))
+        chosen = settings.destination(cfg, doc.options)
+        if chosen is None:
+            continue
+        other = os.path.realpath(chosen)
         if real == other or real.startswith(other + "/") or other.startswith(real + "/"):
             return DestinationCheck(path, "The export folder overlaps another backup's folder "
                                     f"({doc.options.name}: {other}). Choose a separate folder.")
@@ -658,14 +665,14 @@ def destination_check(cfg: Config, path: str, runner: Callable = run,
     volume, uuid = volume_info(real, runner)
     return DestinationCheck(path, volume=volume, volume_uuid=uuid, empty=empty, years=years,
                             has_export_db=os.path.lexists(cfg.export_db),
-                            current=settings.destination(cfg, settings.read(cfg).options))
+                            current=settings.destination(cfg, settings.read(cfg).options) or "")
 
 
 # --- what the window shows ---------------------------------------------------------
 
 @dataclass(frozen=True)
 class Setup:
-    # "set up", "old agent", "not set up", "needs approval", "no app",
+    # "set up", "not set up", "needs approval", "no app",
     # "unknown", "script problem", "refused" (wait for the second refusal),
     # and "needs fix" (macOS is ready for registration after a rebuild).
     kind: str
@@ -673,17 +680,17 @@ class Setup:
 
 
 LOADED_KINDS = ("set up", "refused", "needs fix", "script problem")   # Uninstall applies
-FIX = "Fix Backup Job"
+FINISHING = (f"{APP_NAME} was updated and is reconnecting scheduled backups with macOS. This "
+             f"takes up to a minute; keep {APP_NAME} open until this note goes. Nothing is "
+             "backed up until then.")
 
 
 def setup_state(cfg: Config, agent: launchd.AgentState, runner: Callable = run) -> Setup:
     # Whether the backup's job is set up. Asks the launcher only when launchd
     # doesn't have the job loaded.
-    if cfg.legacy:
-        return Setup("old agent", "The backup still runs from the LaunchAgent in "
-                                  f"{cfg.legacy_plist.parent}. Run .venv/bin/pbm install-app in "
-                                  "the project folder to move it into the app.")
-    if cfg.script_problem and (agent.loaded or cfg.launcher.is_file()):
+    # A job without its script. Not yet registered, a missing script is a first
+    # launch: the window's setup screen installs it (pbm.setup).
+    if cfg.script_problem and agent.loaded:
         return Setup("script problem", cfg.script_problem)
     if agent.loaded and agent.refused_codesigning:
         return Setup("refused", REFUSED)     # first refusal: do not register again yet
@@ -720,12 +727,8 @@ def setup_state(cfg: Config, agent: launchd.AgentState, runner: Callable = run) 
 # tells only from launchd: registering again took the new record when
 # launchd's "BTM uuid" changes.
 
-REFUSED = (f"macOS refused to start the backup because {APP_NAME} was rebuilt. "
-           "Press Run Backup Now once more and click nothing else. A second refusal is "
-           f"expected; wait for the app to refresh. {FIX}… will appear when macOS is ready. "
-           "Registering again too early resets macOS's count. Nothing is backed up until fixed.")
-READY = (f"macOS refused to start the backup because {APP_NAME} was rebuilt, and has now made "
-         f"a record for the new build. Click {FIX}… to use it; nothing is backed up until then.")
+# Both refused states: the window finishes the update itself (setup.finish_update).
+REFUSED = READY = FINISHING
 
 
 def fix_job(cfg: Config, runner: Callable = run, checks: int = LOAD_CHECKS,
@@ -734,8 +737,6 @@ def fix_job(cfg: Config, runner: Callable = run, checks: int = LOAD_CHECKS,
     # checks whether launchd took a different record: if not, macOS hadn't
     # made the new build's record yet. Registering too early resets its count,
     # so refuse the first-refusal state even if called from a stale GUI button.
-    if cfg.legacy:
-        raise PbmError("The backup runs from the old LaunchAgent, not from the app.")
     agent = idle(cfg, runner)
     if not agent.loaded:
         raise PbmError("The backup isn't set up, so there's nothing to fix. Set it up instead.")
@@ -748,25 +749,21 @@ def fix_job(cfg: Config, runner: Callable = run, checks: int = LOAD_CHECKS,
         reregister(cfg, runner)
     now = agent
     for attempt in range(checks):
-        now = launchd.read(cfg.launchctl, cfg.job_target, runner)
+        now = launchd.read(cfg.launchctl, cfg.target, runner)
         if now.loaded and now.btm_uuid is not None and now.btm_uuid != before:
-            return ("Fixed: the backup's job now uses macOS's record for this build. The next "
-                    "check, within 15 minutes, runs as usual (launchd's run count starts again "
-                    "from 0).")
+            return ("Done: scheduled backups work with this version again. The next "
+                    f"check, within {config.INTERVAL_MINUTES} minutes, runs as usual (launchd's "
+                    "run count starts again from 0).")
         if attempt + 1 < checks:
             time.sleep(interval)
     if now.loaded and before is not None and now.btm_uuid == before:
-        raise PbmError("macOS hasn't made a record for the new build yet, so the job still uses "
-                       "the old one. Registering again too early resets macOS's count. "
-                       "Press Run Backup Now twice in a row, waiting for each refusal, and "
-                       f"click nothing else. Wait until {FIX}… appears before using it.")
-    raise PbmError("The job was registered again, but launchd didn't say which record it uses. "
-                   "Wait for the app to refresh and follow its instructions. If a start is "
-                   "refused, let two starts be refused in a row without registering again; "
-                   f"use {FIX}… only when it appears.")
+        raise PbmError(f"macOS hasn't finished checking the new {APP_NAME} yet. {APP_NAME} "
+                       "tries again in a minute.")
+    raise PbmError("Scheduled backups were reconnected, but launchd didn't confirm it. "
+                   f"{APP_NAME} checks again in a minute.")
 
 
-# --- setting up, uninstalling, migrating ---------------------------------------------
+# --- setting up, uninstalling ------------------------------------------------------
 
 @dataclass(frozen=True)
 class SetupCheck:
@@ -781,8 +778,10 @@ def setup_check(cfg: Config, runner: Callable = run) -> SetupCheck:
     if state.kind != "not set up":
         return SetupCheck(False, state.text)
     options = settings.effective(cfg, settings.read(cfg).options)
-    steps = (f"The backup will check every 15 minutes in the background and back up "
-             f"{options.schedule().lower()} until it succeeds, exporting to "
+    if settings.destination(cfg, options) is None:
+        return SetupCheck(False, NO_FOLDER)
+    steps = (f"The backup will check every {config.INTERVAL_MINUTES} minutes in the background "
+             f"and back up {options.schedule().lower()} until it succeeds, exporting to "
              f"{settings.destination(cfg, options)}.")
     if not os.path.lexists(cfg.settings):
         steps += " Its settings start at the defaults (shared albums skipped, missing files " \
@@ -804,15 +803,13 @@ def set_up(cfg: Config, start_anyway: bool = False, runner: Callable = run) -> s
     note = " Default settings saved." if wrote else ""
     if result.status == "requires approval":
         return f"Registered. macOS asks you to allow {APP_NAME} in {LOGIN_ITEMS}.{note}"
-    return f"The backup is set up. The first run starts within 15 minutes.{note}"
+    return (f"The backup is set up. The first run starts within {config.INTERVAL_MINUTES} "
+            f"minutes.{note}")
 
 
 def uninstall(cfg: Config, runner: Callable = run) -> str:
     # Removes the job from launchd. Photos, exports, the export database, logs,
     # marker and settings all stay.
-    if cfg.legacy:
-        raise PbmError("The backup runs from the old LaunchAgent, not from the app. Move it into "
-                       "the app with pbm install-app first.")
     idle(cfg, runner)
     with held_lock(cfg):
         unregister(cfg, runner)
@@ -826,85 +823,6 @@ def reregister(cfg: Config, runner: Callable = run) -> Registration:
     # macOS has made a record for a rebuilt app. Called with the lock held.
     unregister(cfg, runner)
     return register(cfg, runner)
-
-
-def retire_earlier(cfg: Config, runner: Callable = run) -> Registration:
-    # install-app, before the new bundle replaces one whose job has an earlier
-    # label (config.OLD_LABEL): unregisters it through the installed launcher,
-    # which has the earlier plist name built in, so nothing keeps the old job
-    # (and macOS's record of its program) once the new one is set up. Called
-    # with the lock held, after install-app checked that it isn't running.
-    result = unregister(cfg, runner)
-    if result.status not in ("not registered", "not found"):
-        raise PbmError(f"The app's job under its earlier name is still registered (SMAppService "
-                       f"said {result.status}). Nothing was replaced; try again in a moment.")
-    return result
-
-
-def app_job_loaded(cfg: Config, runner: Callable = run, checks: int = LOAD_CHECKS,
-                   interval: float = LOAD_INTERVAL) -> bool:
-    # Whether launchd has the app's registered job loaded: managed_by says
-    # ServiceManagement. SMAppService's status isn't evidence on its own: with
-    # the old LaunchAgent loaded under the same label it already said
-    # "enabled" before anything was registered (found 2026-11-13).
-    for attempt in range(checks):
-        agent = launchd.read(cfg.launchctl, cfg.job_target, runner)
-        if agent.loaded and agent.fields.get("managed_by") == MANAGED_BY:
-            return True
-        if attempt + 1 < checks:
-            time.sleep(interval)
-    return False
-
-
-def migrate(cfg: Config, runner: Callable = run, checks: int = LOAD_CHECKS,
-            interval: float = LOAD_INTERVAL) -> str:
-    # Once, on a Mac set up before Phase 6, with the user's go: boot out the
-    # old LaunchAgent, register the app's job, check that launchd has loaded
-    # it, then remove the old script and plist. Only while idle, holding the
-    # lock. If registering fails or the job doesn't appear, the app's job is
-    # unregistered, the old agent is loaded again and nothing is removed.
-    if not cfg.legacy:
-        raise PbmError("There's no old LaunchAgent to move.")
-    if not cfg.launcher.is_file():
-        raise PbmError(f"{APP_NAME} isn't installed at {cfg.app}.")
-    agent = idle(cfg, runner)
-    with held_lock(cfg):
-        if agent.loaded:
-            launchctl(cfg, ["bootout", cfg.domain, str(cfg.legacy_plist)], runner)
-        try:
-            result = register(cfg, runner)
-            if not app_job_loaded(cfg, runner, checks, interval):
-                approval = (f" macOS is waiting for you to allow {APP_NAME} in {LOGIN_ITEMS}; "
-                            "allow it, then move the backup again."
-                            if result.status == "requires approval" else "")
-                raise PbmError("The app's job was registered, but launchd didn't load it "
-                               f"(SMAppService said {result.status}).{approval} The old "
-                               "LaunchAgent is running the backup again; nothing was removed.")
-        except PbmError:
-            if agent.loaded:
-                try:
-                    unregister(cfg, runner)
-                except PbmError:
-                    pass
-                launchctl(cfg, ["bootstrap", cfg.domain, str(cfg.legacy_plist)], runner)
-            raise
-        for old in (cfg.legacy_script, cfg.legacy_plist):
-            try:
-                os.unlink(old)
-            except FileNotFoundError:
-                pass
-    return (f"The backup now runs as {APP_NAME}'s job. The old script and LaunchAgent are "
-            "removed; the schedule, logs, settings and export database are unchanged.")
-
-
-def launchctl(cfg: Config, args: list[str], runner: Callable) -> None:
-    done = runner([cfg.launchctl, *args], LAUNCHCTL_TIMEOUT,
-                  f"launchctl {args[0]} didn't answer in {LAUNCHCTL_TIMEOUT} seconds.",
-                  capture_output=True, text=True)
-    if getattr(done, "returncode", 1) != 0:
-        output = ((getattr(done, "stdout", "") or "") + (getattr(done, "stderr", "") or ""))
-        raise PbmError(f"launchctl {args[0]} failed (exit status {done.returncode}): "
-                       f"{output.strip() or 'no message'}")
 
 
 def save_backup_options(cfg: Config, options: settings.Options,
@@ -935,8 +853,8 @@ def save_backup_options(cfg: Config, options: settings.Options,
         if source.problem:
             raise PbmError(source.problem)
         options = replace(options, source_uuid=source.volume_uuid)
-    if options.destination != current.destination:
-        found = destination_check(cfg, settings.destination(cfg, options), runner,
+    if options.destination is not None and options.destination != current.destination:
+        found = destination_check(cfg, options.destination, runner,
                                   kind=options.kind)
         if found.problem:
             raise PbmError(found.problem)
@@ -947,7 +865,7 @@ def save_backup_options(cfg: Config, options: settings.Options,
 
 
 def create_backup(cfg: Config, options: settings.Options,
-                  runner: Callable = run) -> config.Backup:
+                  runner: Callable = run, enabled: bool = False) -> config.Backup:
     from dataclasses import replace
     destination = options.destination
     if destination is None:
@@ -962,7 +880,7 @@ def create_backup(cfg: Config, options: settings.Options,
         raise PbmError(found.problem)
     if found.volume == 'external' and not found.volume_uuid:
         raise PbmError("Couldn't identify this external drive. Reconnect it and try again.")
-    return settings.create_backup(cfg, replace(options, volume_uuid=found.volume_uuid))
+    return settings.create_backup(cfg, replace(options, volume_uuid=found.volume_uuid), enabled)
 
 
 def update_backup(cfg: Config, *, name: str | None = None, enabled: bool | None = None,

@@ -1,0 +1,35 @@
+Bilby Backup: read me first
+
+Bilby Backup backs up your Apple Photos library, and folders too, on a
+schedule. It needs an Apple silicon Mac with macOS 13 or later.
+
+Installing
+
+1. Drag Bilby Backup to Applications (the folder beside it in this window).
+   Bilby Backup only runs from Applications.
+
+2. Open Bilby Backup from Applications. The first time, macOS says it can't
+   check the app. That's because Bilby Backup isn't notarized by Apple:
+   notarizing needs a paid Apple developer account, and this is a free,
+   open-source app (https://github.com/lemerv/bilby-backup). To allow it,
+   either:
+
+   - go to System Settings > Privacy & Security, click Open Anyway, and
+     confirm; or
+   - paste this into Terminal, then open the app again:
+
+     xattr -dr com.apple.quarantine "/Applications/Bilby Backup.app"
+
+   You only need to do this once for each version.
+
+First launch
+
+Bilby Backup asks where to back up, then sets itself up. macOS asks you to
+allow it in Login Items, so backups can run in the background, and at the
+first backup asks for access to Photos and to the folder you chose. Click
+Allow each time.
+
+Uninstalling
+
+In the app, choose Stop Scheduled Backups..., then delete the app.
+Deleting the app leaves your backups, settings and logs where they are.

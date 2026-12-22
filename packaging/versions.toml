@@ -1,0 +1,26 @@
+# The pinned parts of the app bundle (pbm.build_app reads this file).
+# Upgrading one: change it here, run the tests and the parsers against the real
+# logs, then make a release (docs/releasing.md). PySide6-Essentials and
+# osxphotos are pinned with their hashes in requirements-app.txt, made from
+# requirements-app.in; the versions here must match it (a test checks).
+
+[python]
+# python-build-standalone, from github.com/astral-sh/python-build-standalone.
+# The SHA-256 is the release's SHA256SUMS entry for this file.
+release = "20261215"
+version = "3.13.18"
+file = "cpython-3.13.18+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.13.18%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
+sha256 = "d48c41b0e03bb060c3a87e18b00e4b1947671fb0286fa6c9066e1637f40c82c8"
+
+[rsync]
+# Built from source during the build (GPLv3; the source is linked from the
+# bundle's licences). The SHA-256 is the same as Homebrew's for this version.
+version = "3.5.2"
+file = "rsync-3.5.2.tar.gz"
+url = "https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz"
+sha256 = "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8"
+
+[packages]
+PySide6-Essentials = "6.12.0"
+osxphotos = "0.78.0"

@@ -99,12 +99,8 @@ def test_newest_ended_log_blocks_older_list(photos, end):
     assert Monitor(cfg=cfg).refresh().proposal is None
 
 
-@pytest.mark.parametrize('folder_support', [True, False])
-def test_reader_requires_current_export_and_a_photos_backup(photos, tmp_path, folder_support):
-    from dataclasses import replace
-
+def test_reader_requires_current_export_and_a_photos_backup(photos, tmp_path):
     cfg, backup, log = photos
-    cfg = replace(cfg, reads_schedule=True, folder_backups=folder_support)
     path = make_file(cfg.destination, 'photo.jpg')
     write_list(log, path)
     another = tmp_path / 'new export'

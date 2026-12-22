@@ -155,11 +155,9 @@ class BackupStatus:
     period_start: Optional[datetime] = None
     destination: str = ""
     destination_there: Optional[bool] = None   # None: not checked
-    queue_supported: bool = False
     backup_id: str = "main"
     backup_name: str = "iCloud Drive"
     success_has_time: bool = True              # False: an old marker, the day only
-    runs_while_off: bool = False               # the installed script runs an off backup on request
     removed_bytes: int | None = None
     removed_exists: bool = False
     missed_periods: int = 0                    # completed schedule periods without success
@@ -229,14 +227,14 @@ class Monitor:
         cfg = self.config()
         agent = agent or launchd.read(cfg.launchctl, cfg.target, self.runner)
         when = now or datetime.now()
-        if cfg.reads_backups and record is None:
+        if record is None:
             record = active.read(cfg, agent.running, when.timestamp())
         runs = logs.find_runs(cfg.logs)
         if self.ended:
             self.ended = {entry.path: self.ended[entry.path] for entry in runs
                           if entry.path in self.ended}
         selected = runs[-1] if runs else None
-        if cfg.reads_backups and record is not None and record.backup == cfg.backup_id:
+        if record is not None and record.backup == cfg.backup_id:
             selected = next((r for r in runs if r.path == record.log), selected)
         newest, bytes_read = self.follow(selected)
         previous = self.ended_run(runs[-2]) if len(runs) > 1 else None
@@ -244,75 +242,72 @@ class Monitor:
         self.last_bytes = bytes_read
         document = settings.read(cfg)
         options = settings.effective(cfg, document.options)
-        destination = settings.destination(cfg, options)
-        # Old installed single-backup scripts have no active protocol. Once
-        # supported, only the exact active log may supply current progress.
-        deciding_agent = agent
+        chosen = settings.destination(cfg, options)
+        destination = chosen or ""   # "": none chosen yet (Phase 14)
+        # Only the exact active log may supply current progress.
         owns = record is not None and record.backup == cfg.backup_id
-        if cfg.reads_backups:
-            deciding_agent = replace(agent, state="not running", pid=None)
-            if owns:
-                deciding_agent = agent
-                if newest is not None and record is not None and newest.value.path != record.log:
-                    previous, newest = newest, None
+        deciding_agent = replace(agent, state="not running", pid=None)
+        if owns:
+            deciding_agent = agent
+            if newest is not None and record is not None and newest.value.path != record.log:
+                previous, newest = newest, None
         status = decide(cfg, deciding_agent, newest, previous, mark, bytes_read, when,
-                        options, os.path.isdir(destination))
+                        options, chosen is not None and os.path.isdir(chosen))
         if status.kind.value is Kind.FAILED and cfg.failed_retries is not None:
             attempts = marker.failures(cfg.failed_attempts, settings.period_start(when, options))
             status = replace(status, detail=f"{status.detail.rstrip('.')}. "
                              f"{retry_note(attempts, cfg.failed_retries)}")
-        if cfg.reads_backups:
-            kind, detail = status.kind.value, status.detail
-            evidence = status.kind.source
-            request = settings.read_request(cfg, when.timestamp(),
-                                            record.started if record else None)
-            if owns and agent.running:
-                evidence += " and the active record"
-            elif options.removed or not options.enabled and (
-                    request is None or not cfg.runs_while_off):
-                # Phase 9c: an off backup still runs once for Run Backup Now
-                # (its request shows Waiting below), with a script that does.
-                kind, detail = Kind.OFF, (
-                    "This backup is off. It runs only when you press Run Backup Now."
-                    if cfg.runs_while_off and not options.removed else
-                    "This backup is switched off.")
-                evidence = f"{cfg.settings.name} (enabled/removed)"
-            elif request is not None:
-                kind = Kind.WAITING
-                detail = ("Run Backup Now is queued behind the current backup." if agent.running
-                          else "Run Backup Now is waiting for the next background check.")
-                evidence = f"{cfg.run_now.name} (Run Backup Now request)"
-            elif settings.paused(options, when):
-                kind, detail = Kind.PAUSED, (settings.pause_description(options) +
-                    ". Run Backup Now runs once and keeps this pause.")
-                evidence = f"{cfg.settings.name} (paused_until)"
-            elif agent.running and record is None:
-                kind, detail = Kind.CHECKING, "The background job is checking backups."
-                evidence = "launchctl print; no valid active record"
-            elif agent.running is None:
-                pass
-            elif status.destination_there is False:
-                kind, detail = Kind.UNAVAILABLE, "Waiting for the export folder to be available."
-                evidence = "the export folder"
-            elif status.kind.value in (Kind.FAILED, Kind.UNAVAILABLE, Kind.STOPPED,
-                                       Kind.WARNING, Kind.SOURCE_UNAVAILABLE):
-                pass
-            elif mark.covers(settings.period_start(when, options)):
-                kind, detail = Kind.UP_TO_DATE, "This period's backup has succeeded."
-                evidence = status.last_success.source
-            elif mark.at is None:
-                kind = Kind.FIRST_COPY if options.kind == 'folder' else Kind.FIRST
-                detail = 'This backup has not completed its first ' + (
-                    'copy.' if options.kind == 'folder' else 'export.')
-                evidence = status.last_success.source
-            else:
-                kind, detail = Kind.DUE, "This backup is due at the next background check."
-                evidence = "the success marker and backup schedule"
-            status = replace(status, kind=Sourced(kind, evidence, when), detail=detail,
-                             agent=Sourced(agent, agent.source, agent.read_at),
-                             queue_supported=True, runs_while_off=cfg.runs_while_off,
-                             backup_id=cfg.backup_id,
-                             backup_name=options.name)
+        kind, detail = status.kind.value, status.detail
+        evidence = status.kind.source
+        request = settings.read_request(cfg, when.timestamp(),
+                                        record.started if record else None)
+        if owns and agent.running:
+            evidence += " and the active record"
+        elif options.removed or not options.enabled and request is None:
+            # Phase 9c: an off backup still runs once for Run Backup Now
+            # (its request shows Waiting below).
+            kind, detail = Kind.OFF, (
+                "This backup is switched off." if options.removed else
+                "This backup is off. It runs only when you press Run Backup Now.")
+            evidence = f"{cfg.settings.name} (enabled/removed)"
+        elif request is not None:
+            kind = Kind.WAITING
+            detail = ("Run Backup Now is queued behind the current backup." if agent.running
+                      else "Run Backup Now is waiting for the next background check.")
+            evidence = f"{cfg.run_now.name} (Run Backup Now request)"
+        elif settings.paused(options, when):
+            kind, detail = Kind.PAUSED, (settings.pause_description(options) +
+                ". Run Backup Now runs once and keeps this pause.")
+            evidence = f"{cfg.settings.name} (paused_until)"
+        elif agent.running and record is None:
+            kind, detail = Kind.CHECKING, "The background job is checking backups."
+            evidence = "launchctl print; no valid active record"
+        elif agent.running is None:
+            pass
+        elif chosen is None:
+            kind, detail = Kind.UNAVAILABLE, "No export folder is chosen. Choose one in Settings."
+            evidence = f"{cfg.settings.name} (no destination)"
+        elif status.destination_there is False:
+            kind, detail = Kind.UNAVAILABLE, "Waiting for the export folder to be available."
+            evidence = "the export folder"
+        elif status.kind.value in (Kind.FAILED, Kind.UNAVAILABLE, Kind.STOPPED,
+                                   Kind.WARNING, Kind.SOURCE_UNAVAILABLE):
+            pass
+        elif mark.covers(settings.period_start(when, options)):
+            kind, detail = Kind.UP_TO_DATE, "This period's backup has succeeded."
+            evidence = status.last_success.source
+        elif mark.at is None:
+            kind = Kind.FIRST_COPY if options.kind == 'folder' else Kind.FIRST
+            detail = 'This backup has not completed its first ' + (
+                'copy.' if options.kind == 'folder' else 'export.')
+            evidence = status.last_success.source
+        else:
+            kind, detail = Kind.DUE, "This backup is due at the next background check."
+            evidence = "the success marker and backup schedule"
+        status = replace(status, kind=Sourced(kind, evidence, when), detail=detail,
+                         agent=Sourced(agent, agent.source, agent.read_at),
+                         backup_id=cfg.backup_id,
+                         backup_name=options.name)
         if document.error:
             status = replace(status, notes=status.notes + (document.error,))
         if options.kind == 'folder':
@@ -328,7 +323,7 @@ class Monitor:
                 exists = False
                 try:
                     archive = Path(destination) / 'Removed'
-                    if archive.is_symlink():
+                    if not destination or archive.is_symlink():
                         size = None
                     else:
                         exists = archive.is_dir()
@@ -340,7 +335,7 @@ class Monitor:
             status = replace(status, removed_bytes=size, removed_exists=exists)
         elif not document.error and document.options.kind == 'photos' and not options.removed:
             status = replace(status, proposal=self.cleanup_proposal(runs, newest, previous,
-                                                                   destination))
+                                                                   chosen) if chosen else None)
         else:
             self.proposal_cache = None
         missed = missed_periods(status, runs[0].started if runs else None, when)
@@ -493,7 +488,7 @@ def decide(cfg: config.Config, agent: launchd.AgentState, newest: Optional[Sourc
                         agent=agent_src,
                         interval=interval, log_age=log_age, bytes_read=bytes_read, read_at=now,
                         notes=tuple(notes), schedule=options, period_start=start,
-                        destination=settings.destination(cfg, options),
+                        destination=settings.destination(cfg, options) or "",
                         destination_there=destination_there,
                         success_has_time=mark.has_time)
 
@@ -733,8 +728,9 @@ def describe(status: BackupStatus, now: Optional[datetime] = None) -> list[str]:
                  f"{clock(s.period_start, now)}")
     lines.append(f"Checks:        {interval_text(s.interval.value)}   [{s.interval.source}]; "
                  "launchd doesn't say when the next check is")
-    lines.append(f"Export folder: {s.destination}"
-                 + ("" if s.destination_there is not False else "   (not there now)"))
+    lines.append(f"Export folder: {s.destination or 'none chosen'}"
+                 + ("" if s.destination_there is not False or not s.destination
+                    else "   (not there now)"))
     lines.append(f"Read:          {s.bytes_read:,} log bytes this refresh")
     lines.extend(f"Note:          {note}" for note in s.notes)
     if s.missing_warning:

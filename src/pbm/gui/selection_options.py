@@ -145,13 +145,10 @@ class SelectionOptions(QWidget):
             "No sidecars: new exports have no .xmp beside them. Existing sidecars stay, "
             "no longer updated."))
 
-    def set_enabled(self, enabled: bool, selection: bool = True) -> None:
-        # `selection`: the installed script reads the Phase 9 keys.
+    def set_enabled(self, enabled: bool) -> None:
         self.skip_shared.setEnabled(enabled)
-        later = enabled and selection
         for widget in (self.choose, self.raw_pairs, self.live, self.bursts, self.edited_photos,
                        self.sidecar):
-            widget.setEnabled(later)
-            widget.setToolTip("" if selection else "Install the update first to change this")
+            widget.setEnabled(enabled)
         for box in (self.album_keywords, self.person_keywords):
-            box.setEnabled(later and self.sidecar.isChecked())
+            box.setEnabled(enabled and self.sidecar.isChecked())

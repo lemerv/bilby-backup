@@ -8,7 +8,8 @@
 # launchd's answer, asking the app's launcher only when the job isn't loaded:
 # that answer starts a process, so it's kept for SETUP_SECONDS unless the
 # window asks for a fresh one (after Set Up or Uninstall, on coming back to the
-# app from Login Items).
+# app from Login Items). Whether the installed script is the one the app
+# ships (pbm.setup) is read again only when the script's file changes.
 
 from __future__ import annotations
 
@@ -17,9 +18,10 @@ import time
 from datetime import datetime
 from typing import Callable, Optional
 
-from pbm import active, config, launchd, logs, service
+from pbm import active, config, launchd, logs, marker, service, setup
 from pbm.config import Backup, Config
 from pbm.history import History, Row
+from pbm.setup import ScriptState
 from pbm.status import BackupStatus, Monitor
 
 
@@ -39,6 +41,8 @@ class Snapshot:
     taken: datetime
     setup: service.Setup       # whether the backup's job is set up
     backups: tuple[BackupSnapshot, ...] = ()
+    script: Optional[ScriptState] = None   # first launch, or an update to install
+    last_check: Optional[datetime] = None  # when the schedule last started the launcher
 
 
 SETUP_SECONDS = 10.0   # how long the launcher's answer is kept
@@ -56,6 +60,7 @@ class Refresher:
         self.setup_seconds = setup_seconds
         self.clock = clock
         self.asked: Optional[tuple[float, service.Setup]] = None   # the launcher's last answer
+        self.script = setup.ScriptWatch()
         self.recheck_setup = False   # set on the UI thread; the next take() asks again
 
     def take(self) -> Snapshot:
@@ -63,7 +68,7 @@ class Refresher:
         cfg = self.monitor.load_config()
         now = datetime.now()
         agent = launchd.read(cfg.launchctl, cfg.target, self.monitor.runner)
-        record = active.read(cfg, agent.running, now.timestamp()) if cfg.reads_backups else None
+        record = active.read(cfg, agent.running, now.timestamp())
         deadline = time.monotonic() + 0.5
         found = []
         for backup in config.backups(cfg):
@@ -88,13 +93,22 @@ class Refresher:
         keep = {item.backup.id for item in found}
         self.monitors = {key: value for key, value in self.monitors.items() if key in keep}
         self.histories = {key: value for key, value in self.histories.items() if key in keep}
-        chosen = next((item for item in found if item.backup.id == self.selected), found[0])
-        setup = self.setup_state(cfg, agent)
-        return Snapshot(chosen.status, chosen.cfg, chosen.history, now, setup, tuple(found))
+        if found:
+            chosen = next((item for item in found if item.backup.id == self.selected), found[0])
+        else:
+            # No backups yet: main's own view, listed nowhere, behind the
+            # window's "No backups yet".
+            main = config.main_backup(cfg)
+            self.monitor.cfg = cfg.for_backup(main)
+            chosen = BackupSnapshot(main, self.monitor.cfg,
+                                    self.monitor.refresh(now, agent, record), ())
+        state = self.setup_state(cfg, agent)
+        return Snapshot(chosen.status, chosen.cfg, chosen.history, now, state, tuple(found),
+                        self.script.state(cfg), marker.last_check(cfg.last_check))
 
     def setup_state(self, cfg: Config, agent: launchd.AgentState) -> service.Setup:
         # setup_state asks the launcher only in this case; elsewhere it's free.
-        asks = not cfg.legacy and agent.loaded is False
+        asks = agent.loaded is False
         if not asks:
             self.asked = None   # a later answer must be fresh (after Uninstall, say)
             return service.setup_state(cfg, agent)

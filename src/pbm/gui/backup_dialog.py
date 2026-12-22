@@ -1,4 +1,7 @@
-"""Add or duplicate a backup: what it backs up, its folders and schedule; created off."""
+"""Add or duplicate a backup: what it backs up, its folders and schedule; created off.
+
+The first backup (first launch, or when there are none) is made here too, switched on
+(user, 2026-12-22), with what to expect from macOS."""
 from dataclasses import replace
 
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout,
@@ -8,6 +11,7 @@ from pbm import service, settings
 from pbm.gui.destination_action import DestinationAction
 from pbm.gui.source_action import SourceAction
 from pbm.gui.tasks import QUIT_WAIT, Background
+from pbm.core import APP_NAME
 from pbm.gui.widgets import ChoiceTile, Inset, dialog_layout, field, key_cell, muted, section
 from pbm.text import size_text
 
@@ -19,15 +23,29 @@ KINDS = (('photos', 'Photos library',
           'A folder and everything in it: on this Mac, a USB drive or iCloud Drive'))
 PHOTOS_SOURCE = 'Apple Photos library on this Mac'
 PICK_KIND = 'Choose what to back up.'
+# The first backup only: it starts on, and macOS asks for access.
+FIRST_PHOTOS = ('This backup starts switched on. Its first export copies the whole Photos '
+                'library.')
+FIRST_FOLDER = ('This backup starts switched on. Its first run copies the folder and everything '
+                'in it, including hidden files.')
+EXPECT = ("• After this, you set up scheduled backups: macOS may ask you to allow "
+          f"{APP_NAME} in System Settings › General › Login Items.\n"
+          "• The first backup asks for access to your Photos library or the folder you back "
+          "up, and to iCloud Drive or the drive you back up to. Click Allow.\n"
+          "• Files backed up to iCloud Drive are saved on this Mac first; macOS uploads them "
+          f"in its own time, and {APP_NAME} can't tell when that's done.")
 
 
 class BackupDialog(QDialog):
-    def __init__(self, parent, cfg, options=None, runner=None):
+    def __init__(self, parent, cfg, options=None, runner=None, first=False):
         super().__init__(parent)
         self.cfg = cfg
+        self.first = first   # the first backup: made switched on
         self.runner = runner or service.run
         self.options = replace(options, keep_removed=True) if options else settings.Options()
         self.created = None
+        self.created_options = None
+        self.pending = None
         self.saving = False
         self.worker = Background(self)
         self.folder = None
@@ -36,11 +54,11 @@ class BackupDialog(QDialog):
         column = dialog_layout(self)
 
         # The kind: a plain either/or, nothing picked for a new backup. A
-        # duplicate keeps its original's kind; an older script offers Photos only.
+        # duplicate keeps its original's kind.
         column.addWidget(section('What do you want to back up?'))
         self.kinds = QButtonGroup(self)
         self.kind_buttons: dict[str, ChoiceTile] = {}
-        offered = [kind for kind in KINDS if kind[0] == 'photos' or cfg.folder_backups]
+        offered = KINDS
         tiles = QHBoxLayout()
         tiles.setSpacing(12)
         for value, title, detail in offered:
@@ -92,6 +110,12 @@ class BackupDialog(QDialog):
         row.addStretch()
         self.form.add_row(key_cell('Schedule', top=False), when, stretch=1)
         column.addWidget(self.form)
+        if first:
+            column.addSpacing(4)
+            column.addWidget(section('What to expect'))
+            expect = QLabel(EXPECT)
+            expect.setWordWrap(True)
+            column.addWidget(expect)
         self.feedback = muted('')
         column.addWidget(self.feedback)
         column.addStretch(1)
@@ -148,6 +172,7 @@ class BackupDialog(QDialog):
         self.destination.folder_options = replace(self.options, kind='folder', source=self.source) \
             if folder else None
         self.feedback.setText(PICK_KIND if kind is None else
+                              (FIRST_FOLDER if folder else FIRST_PHOTOS) if self.first else
                               'The new backup starts switched off. Its first run copies the '
                               'folder and everything in it, including hidden files.' if folder else
                               'The new backup starts switched off. Its first export copies '
@@ -185,7 +210,9 @@ class BackupDialog(QDialog):
             return
         self.saving = True
         self.buttons.setEnabled(False)
-        self.worker.start(lambda: service.create_backup(self.cfg, options, self.runner), self.saved)
+        self.pending = options
+        self.worker.start(lambda: service.create_backup(self.cfg, options, self.runner,
+                                                        enabled=self.first), self.saved)
 
     def saved(self, task):
         self.saving = False
@@ -194,6 +221,7 @@ class BackupDialog(QDialog):
             self.feedback.setText(task.error)
         else:
             self.created = task.result
+            self.created_options = self.pending
             self.accept()
 
     def done(self, result):

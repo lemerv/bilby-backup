@@ -15,3 +15,9 @@ reference/
 
 # Personal Claude Code settings (deny rules for this machine)
 .claude/settings.local.json
+
+# Session handoffs (private notes between Claude sessions)
+handoff-*.md
+
+# Built app bundles (pbm.build_app)
+dist/

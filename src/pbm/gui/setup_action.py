@@ -2,43 +2,45 @@
 # when macOS waits for approval. Each check and change runs on the window's
 # actions Background; the questions are asked here.
 #
-# Set Up: check (service.setup_check) → refused with the reason, or asked: a
-# destination problem is a warning whose default is Cancel, and only "Start
-# Anyway" goes on → service.set_up, which checks again first.
+# Set Up: check (service.setup_check) → refused with the reason; a destination
+# problem is a warning whose default is Cancel, and only "Start Anyway" goes
+# on; otherwise no question → service.set_up, which checks again first.
 # Uninstall: asked (default Cancel), saying what stays → service.uninstall,
 # which refuses while a run is going and holds the lock.
 #
-# Fix Backup Job (ready after two consecutive refusals, as after a rebuild):
-# asked (default Fix) → service.fix_job, which refuses while a run is going,
-# holds the lock, registers again and says whether launchd took a new record.
+# Finishing an update, without a click (user, 2026-12-22): auto_finish runs
+# setup.finish_update when this version first opens and while launchd shows a
+# refused start; it starts the job as its schedule would, lets macOS refuse it
+# twice, then service.fix_job registers again under the lock.
 #
 # setup_callout: the box offering Set Up, Fix or Login Items, the same on the
 # Dashboard and in Settings › Backup job.
 
 from __future__ import annotations
 
+import time
 from typing import Callable, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox, QPushButton, QWidget
 
-from pbm import controls, service
+from pbm import controls, service, setup
 from pbm.config import Config
 from pbm.core import APP_NAME, run
 from pbm.gui.tasks import Background, Task
-from pbm.gui.widgets import Callout, message
+from pbm.gui.widgets import Callout, message, Popup
 
 SET_UP = "Set Up Backup"
 STOP = "Stop Scheduled Backups"   # unregisters the job (renamed from Uninstall Backup, 2026-12-15)
+FINISH_RETRY = 60.0   # seconds between tries to finish an update
 LOGIN_ITEMS_URL = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
 # The setup states the window offers to act on: (callout kind, button).
 SETUP_OFFERS = {"not set up": ("warning", f"{SET_UP}…"),
                 "needs approval": ("warning", "Open Login Items…"),
-                "needs fix": ("warning", f"{service.FIX}…"),
-                "refused": ("warning", None),
+                "needs fix": ("info", None),   # finishing an update: no click needed
+                "refused": ("info", None),
                 "script problem": ("warning", None),
-                "no app": ("warning", None), "unknown": ("warning", None),
-                "old agent": ("info", None)}
+                "no app": ("warning", None), "unknown": ("warning", None)}
 
 
 def setup_callout(setup: service.Setup, offer: Callable[[str], None]) -> Optional[Callout]:
@@ -56,6 +58,19 @@ def setup_callout(setup: service.Setup, offer: Callable[[str], None]) -> Optiona
     return note
 
 
+def update_callout(script: Optional[setup.ScriptState],
+                   offer: Callable[[str], None]) -> Optional[Callout]:
+    # After an update: the box offering Update Backup Script (Phase 14).
+    if script is None or script.kind != "changed":
+        return None
+    note = Callout(script.text, "info")
+    button = QPushButton(f"{setup.UPDATE}…")
+    button.clicked.connect(lambda: offer("script changed"))
+    note.row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+    note.button = button
+    return note
+
+
 class SetupAction:
     def __init__(self, parent: QWidget, background: Background, refresh: Callable[[], None],
                  runner: Optional[Callable], config: Callable[[], Optional[Config]]):
@@ -66,6 +81,10 @@ class SetupAction:
         self.runner: Callable = runner or run
         self.config = config
         self.asked: Optional[QMessageBox] = None   # the open question (tests answer it)
+        self.finisher = Background(parent)   # finishing an update, apart from the buttons
+        self.update_done = False   # this version's update is finished, or needed nothing
+        self.tried = -FINISH_RETRY
+        self.clock: Callable[[], float] = time.monotonic
 
     def offer(self, kind: str) -> None:
         # The callout's button, for the setup state it shows.
@@ -73,8 +92,8 @@ class SetupAction:
             self.open_login_items()
         elif kind == "not set up":
             self.set_up()
-        elif kind == "needs fix":
-            self.fix()
+        elif kind == "script changed":
+            self.update_script()
 
     # ------------------------------------------------------------ set up
 
@@ -92,14 +111,12 @@ class SetupAction:
         if not verdict.allowed:
             self.tell(QMessageBox.Icon.Information, "Can't set up the backup", verdict.message)
             return
-        if verdict.confirm:
-            go = self.ask(QMessageBox.Icon.Warning, "The export folder doesn't look ready",
-                          f"{verdict.confirm}\n\nStart the schedule anyway only if you're sure.",
-                          "Start Anyway", default_go=False)
-        else:
-            go = self.ask(QMessageBox.Icon.Question, "Set up the backup?", verdict.message,
-                          "Set Up", default_go=True)
-        if go:
+        # The click on Set Up Backup… is the go (user, 2026-12-22); only an
+        # export folder that doesn't look ready is asked about.
+        if not verdict.confirm or self.ask(
+                QMessageBox.Icon.Warning, "The export folder doesn't look ready",
+                f"{verdict.confirm}\n\nStart the schedule anyway only if you're sure.",
+                "Start Anyway", default_go=False):
             anyway = verdict.confirm is not None
             self.background.start(lambda: service.set_up(cfg, anyway, self.runner),
                                   lambda done: self.finished(done, "The backup isn't set up"))
@@ -116,18 +133,39 @@ class SetupAction:
                                   lambda done: self.finished(
                                       done, "Scheduled backups weren't stopped"))
 
-    # ------------------------------------------------------------ fix
+    # ------------------------------------------------------------ finishing an update
 
-    def fix(self) -> None:
+    def auto_finish(self, state: service.Setup) -> None:
+        # After an update, without a click (user, 2026-12-22): once when this
+        # version first opens, then at most once a minute while launchd shows a
+        # refused start. setup.finish_update does what's still missing.
+        waiting = state.kind in ("refused", "needs fix")
+        if self.finisher.busy or not (waiting or (state.kind == "set up" and not self.update_done)):
+            return
+        if waiting and self.clock() - self.tried < FINISH_RETRY:
+            return
         cfg = self.config()
-        if cfg is not None and self.ask(QMessageBox.Icon.Question, "Fix the backup job?",
-                    "This registers the backup's job again, so launchd uses macOS's record "
-                    f"for the rebuilt {APP_NAME}. macOS now shows that it is ready. "
-                    "The schedule, settings, logs and export database stay as they are, "
-                    "and nothing is exported now.",
-                    "Fix", default_go=True):
-            self.background.start(lambda: service.fix_job(cfg, self.runner),
-                                  lambda done: self.finished(done, "The backup job wasn't fixed"))
+        if cfg is None:
+            return
+        self.tried = self.clock()
+        self.finisher.start(lambda: setup.finish_update(cfg, self.runner), self.auto_finished)
+
+    def auto_finished(self, task: Task) -> None:
+        if task.error is None:
+            self.update_done = True
+            if task.result:
+                self.refresh()
+
+    # ------------------------------------------------------------ update the script
+
+    def update_script(self) -> None:
+        # The user's click is the approval for their own Mac (Phase 14), with
+        # no question after it (user, 2026-12-22).
+        cfg = self.config()
+        if cfg is not None:
+            self.background.start(lambda: setup.update_script(cfg, self.runner),
+                                  lambda done: self.finished(
+                                      done, "The backup script wasn't updated"))
 
     # ------------------------------------------------------------ approval
 
@@ -141,15 +179,15 @@ class SetupAction:
     # ------------------------------------------------------------ dialogs
 
     def finished(self, task: Task, failed: str) -> None:
+        # Only a problem is a pop-up; success shows in the window as it
+        # refreshes (user, 2026-12-22).
         if task.error is not None:
             self.tell(QMessageBox.Icon.Warning, failed, task.error)
-        else:
-            self.tell(QMessageBox.Icon.Information, "Done", task.result)
         self.refresh()
 
     def ask(self, icon: QMessageBox.Icon, title: str, text: str, action: str,
             default_go: bool) -> bool:
-        box = QMessageBox(icon, title, title, QMessageBox.StandardButton.Cancel, self.parent)
+        box = Popup(icon, title, title, QMessageBox.StandardButton.Cancel, self.parent)
         box.setInformativeText(text)
         go = box.addButton(action, QMessageBox.ButtonRole.AcceptRole)
         if action == STOP:

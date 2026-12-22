@@ -326,12 +326,11 @@ def test_wrong_drive_log_is_unavailable_even_with_an_existing_folder(backup, mon
 
 
 def test_off_backup_preflight_and_status(backup, monkeypatch):
-    # Phase 9c: an off backup runs once on request, only with a script that does.
+    # Phase 9c: an off backup runs once on request.
     c = cfg()
     b = extra(c)
     usb = c.for_backup(b)
     settings.save(usb, replace(settings.read(b).options, enabled=False))
-    assert config.read_run_while_off(c.script)
     verdict = controls.preflight(c, Launchctl('idle.txt'), backup=b)
     assert verdict.allowed and verdict.first_export
     assert 'first export' in verdict.confirm
@@ -347,14 +346,6 @@ def test_off_backup_preflight_and_status(backup, monkeypatch):
     assert off.kind.value is status.Kind.OFF and 'Run Backup Now' in off.detail
     b.run_now.write_text(f'kind=run-again\nrequested={int(now.timestamp())}\nbackup=b2\n')
     assert status.Monitor(usb).refresh(now).kind.value is status.Kind.WAITING
-    # An older script would drop the request: refused, and the status stays Off.
-    c.script.write_text(c.script.read_text().replace('REQUESTS_RUN_WHILE_OFF=yes', ''))
-    old = config.load()
-    assert not old.runs_while_off and not config.read_run_while_off(old.script)
-    older = status.Monitor(old.for_backup(b)).refresh(now)
-    assert older.kind.value is status.Kind.OFF and older.detail == 'This backup is switched off.'
-    with pytest.raises(PbmError, match='install the update'):
-        controls.kickstart(old, b, runner=Launchctl('idle.txt'))
     settings.save(usb, replace(settings.read(b).options, removed=True))
     assert controls.preflight(c, Launchctl('idle.txt'), backup=b).message == (
         'This backup has been removed.')

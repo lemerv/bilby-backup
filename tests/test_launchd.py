@@ -57,7 +57,7 @@ def test_loaded_without_state_or_pid_is_unknown_running():
 
 def test_read_through_the_stand_in(monkeypatch):
     monkeypatch.setenv("FAKE_LAUNCHCTL_PRINT", str(PRINTS / "running.txt"))
-    a = launchd.read(str(FAKE_LAUNCHCTL), "gui/501/local.photos-backup.job")
+    a = launchd.read(str(FAKE_LAUNCHCTL), "gui/501/io.github.lemerv.bilby-backup.job")
     assert a.running and a.pid == 90958
     monkeypatch.delenv("FAKE_LAUNCHCTL_PRINT")
     assert launchd.read(str(FAKE_LAUNCHCTL), "gui/501/x").loaded is False
@@ -76,8 +76,8 @@ def test_read_runs_print_only():
     def runner(command, timeout, on_timeout, **kw):
         seen.append(list(command))
         return subprocess.CompletedProcess(command, 0, (PRINTS / "idle.txt").read_text(), "")
-    launchd.read("/bin/launchctl", "gui/501/local.photos-backup.job", runner)
-    assert seen == [["/bin/launchctl", "print", "gui/501/local.photos-backup.job"]]
+    launchd.read("/bin/launchctl", "gui/501/io.github.lemerv.bilby-backup.job", runner)
+    assert seen == [["/bin/launchctl", "print", "gui/501/io.github.lemerv.bilby-backup.job"]]
 
 
 def test_through_the_app_as_recorded():

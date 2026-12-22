@@ -2,7 +2,6 @@ import errno
 import json
 import os
 import time
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -133,7 +132,6 @@ def test_move_refuses_a_symlink_or_another_backups_destination(ready, tmp_path):
     with pytest.raises(PbmError, match='must be a real folder'):
         service.move_removed_photos(cfg, backup, proposal, now=NOW)
     archive.unlink()
-    cfg = replace(cfg, reads_backups=True, reads_schedule=True)
     other = config.backup_paths(cfg, 'b2')
     other.settings.parent.mkdir(parents=True)
     other.settings.write_text(f'name=Other\ndestination={archive}\n')
@@ -146,7 +144,6 @@ def test_move_may_archive_inside_a_folder_backups_source(ready, tmp_path):
     # The archive sits beside the export, which a folder source may contain (2026-12-02).
     cfg, backup, proposal, paths = ready
     archive = proposal.source.removed_folder
-    cfg = replace(cfg, reads_backups=True, reads_schedule=True, folder_backups=True)
     other = config.backup_paths(cfg, 'b2')
     other.settings.parent.mkdir(parents=True)
     other.settings.write_text(f'name=Library\nkind=folder\nsource={archive}\n'

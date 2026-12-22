@@ -11,14 +11,14 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QVBoxLayout, QWidget)
 
-from pbm import service, settings
+from pbm import config, service, settings
 from pbm.config import Config
 from pbm.gui.album_picker import AlbumPicker
 from pbm.gui.destination_action import DestinationAction, choose_with_dialog
 from pbm.gui.selection_options import SelectionOptions
 from pbm.gui.source_action import SourceAction
 from pbm.gui.tasks import QUIT_WAIT, Background, Task
-from pbm.gui.widgets import Callout, Inset, Switch, key_cell, muted, named, section
+from pbm.gui.widgets import Callout, Inset, Switch, key_cell, muted, named, section, Popup
 from pbm.text import folder_retention_text
 
 
@@ -109,6 +109,21 @@ class BackupOptions(QWidget):
         self.keep_group.add_row(keep_label,
                                 muted('Save old versions in Removed.'), self.keep_removed,
                                 stretch=1)
+        # The removal stop (user, 2026-12-22): only for an exact mirror, in
+        # steps of 5% or Never (the last), as a menu (user, 2026-12-22: not a slider).
+        self.removal_stop = QComboBox()
+        self.removal_stop.setAccessibleName('Removal stop')
+        self.removal_stop.addItems(['Never' if stop is None else f'{stop}%'
+                                    for stop in settings.REMOVAL_STOPS])
+        self.removal_stop.setCurrentIndex(settings.REMOVAL_STOPS.index(10))
+        self.removal_stop.setEnabled(False)
+        self.removal_stop.currentIndexChanged.connect(self.removal_stop_chosen)
+        self.stop_label = muted("When more than this share of the backup's files are gone from "
+                                "the source")
+        self.stop_label.setWordWrap(True)
+        # Its row, shown only for an exact mirror.
+        self.stop_row = self.keep_group.add_row(key_cell('Stop and ask', top=False),
+                                                self.stop_label, self.removal_stop, stretch=1)
         self.keep_group.hide()
         layout.addWidget(self.keep_group)
 
@@ -177,6 +192,8 @@ class BackupOptions(QWidget):
             return replace(base, source=self.source, destination=self.destination,
                            keep_removed=(self.keep_removed.isChecked()
                                          if self.supports_keep_removed() else base.keep_removed),
+                           removal_stop=(self.chosen_removal_stop()
+                                         if self.supports_keep_removed() else base.removal_stop),
                            frequency=settings.FREQUENCIES[self.frequency.currentIndex()],
                            weekday=settings.WEEKDAYS[self.weekday.currentIndex()],
                            start_hour=self.start_hour.currentIndex())
@@ -194,6 +211,9 @@ class BackupOptions(QWidget):
         self.missing_failure.setChecked(options.missing_is_failure)
         self.cleanup.setChecked(options.cleanup)
         self.keep_removed.setChecked(options.keep_removed)
+        self.removal_stop.setCurrentIndex(settings.REMOVAL_STOPS.index(options.removal_stop)
+                                          if options.removal_stop in settings.REMOVAL_STOPS
+                                          else settings.REMOVAL_STOPS.index(10))
         self.frequency.setCurrentIndex(settings.FREQUENCIES.index(options.frequency))
         self.weekday.setCurrentIndex(settings.WEEKDAYS.index(options.weekday))
         self.start_hour.setCurrentIndex(options.start_hour)
@@ -210,8 +230,9 @@ class BackupOptions(QWidget):
 
     def show_folder(self) -> None:
         self.keep_group.setVisible(self.supports_keep_removed())
+        self.stop_row.setVisible(not self.keep_removed.isChecked())
         self.cleanup_group.setVisible(self.supports_cleanup())
-        if self.cfg is not None and self.cfg.reads_settings and self.document is not None:
+        if self.cfg is not None and self.document is not None:
             options = settings.effective(self.cfg, self.chosen())
             if options.kind == 'folder':
                 self.applicability.setText('Changes apply next run. Hidden files are included. '
@@ -220,51 +241,32 @@ class BackupOptions(QWidget):
         self.on_label.setVisible(weekly)
         self.weekday.setVisible(weekly)
         path = self.destination if self.destination is not None else (
-            str(self.cfg.destination) if self.cfg else "")
-        name = settings.folder_text(path)
+            str(self.cfg.destination) if self.cfg and self.cfg.destination else "")
+        name = settings.folder_text(path) if path else "No export folder chosen"
         self.cleanup_note.setText('After a clean run, review and move files no longer in this '
-                                  f'backup to “{Path(path).name} Removed”.')
+                                  f'backup to “{Path(path).name} Removed”.' if path else '')
         self.folder.setText(name)
-        # The full path only when the name shortened it; then whose folder it is.
-        beneath = [path] if name != path else []
-        if self.destination is None:
-            beneath.append("the script's built-in folder")
+        # The full path only when the name shortened it. With none chosen
+        # (no built-in folder since Phase 14), nothing is backed up.
+        beneath = [path] if path and name != path else []
+        if not path:
+            beneath.append("nothing is backed up until you choose one")
         self.folder_path.setText(" · ".join(beneath))
         self.folder_path.setVisible(bool(beneath))
         retries = self.cfg.failed_retries if self.cfg is not None else None
-        if retries is None:     # an older installed script retries at every check
-            failed = "a failed run retries every check until it succeeds."
-        else:
-            failed = (f"a failed run is tried again at the next checks, up to {retries} more "
-                      "times a period, then waits for the next period. Run Backup Now "
-                      "always runs it.")
+        limit = f", up to {retries} more times a period," if retries is not None else ""
+        failed = (f"a failed run is tried again at the next checks{limit} then waits for the "
+                  "next period. Run Backup Now always runs it.")
         self.schedule_note.setText(
-            "The backup checks every 15 minutes. From the start hour it backs up once per "
-            f"period; if the Mac is asleep or off then, the next check catches up, and {failed}")
+            f"The backup checks every {config.INTERVAL_MINUTES} minutes. From the start hour it "
+            "backs up once per period; if the Mac is asleep or off then, the next check "
+            f"catches up, and {failed}")
 
     def show_config(self, cfg: Config) -> None:
-        support_changed = self.cfg is not None and (
-            (cfg.reads_settings, cfg.reads_schedule, cfg.folder_backups, cfg.keeps_removed_setting,
-             cfg.cleanup_proposals)
-            != (self.cfg.reads_settings, self.cfg.reads_schedule, self.cfg.folder_backups,
-                self.cfg.keeps_removed_setting, self.cfg.cleanup_proposals))
         self.cfg = cfg
         self.path.setText(f"Saved in {cfg.settings}")
-        if not cfg.reads_settings:
-            text = ("The installed script doesn't use these options yet, or its support "
-                    "couldn't be verified. Install the updated backup script before saving "
-                    "options.")
-        elif not cfg.reads_schedule:
-            text = ("Changes apply from the next run. Export errors always fail a run. The "
-                    "installed script doesn't read the schedule or export folder yet: install "
-                    "the updated backup script (pbm install-app) to change them.")
-        else:
-            text = "Changes apply from the next run. Export errors always fail a run."
-        self.applicability.setText(text)
-        if support_changed:
-            self.feedback.setText("Unsaved changes." if self.dirty else
-                                  (self.document.error or "\n".join(self.document.problems)
-                                   if self.document else "Reading backup options…"))
+        self.applicability.setText("Changes apply from the next run. Export errors always fail "
+                                   "a run.")
         self.show_folder()
         self.enable(self.document is not None and self.document.error is None)
         if not self.dirty and not self.worker.busy:
@@ -288,32 +290,29 @@ class BackupOptions(QWidget):
         self.enable(doc.error is None)
 
     def editable(self) -> bool:
-        # The file was read, and the installed script reads what would be saved.
+        # The file was read.
         doc = self.document
-        if doc is None or doc.error is not None or self.cfg is None or not self.cfg.reads_settings:
-            return False
-        return doc.options.kind != 'folder' or self.cfg.folder_backups
+        return doc is not None and doc.error is None and self.cfg is not None
 
     def supports_keep_removed(self) -> bool:
         return (self.cfg is not None and self.cfg.backup_id != 'main'
-                and self.cfg.folder_backups and self.cfg.keeps_removed_setting
                 and self.document is not None and self.document.options.kind == 'folder')
 
     def supports_cleanup(self) -> bool:
-        return (self.cfg is not None and self.cfg.cleanup_proposals
+        return (self.cfg is not None
                 and self.document is not None and self.document.options.kind == 'photos')
 
     def enable(self, enabled: bool) -> None:
         # Controls stay usable while a save runs: a further edit is saved after it.
         enabled = enabled and self.editable()
-        self.selection.set_enabled(enabled, self.cfg is not None and self.cfg.reads_selection)
+        self.selection.set_enabled(enabled)
         self.missing_failure.setEnabled(enabled)
         self.cleanup.setEnabled(enabled and self.supports_cleanup())
-        later = enabled and self.cfg is not None and self.cfg.reads_schedule
         for widget in (self.frequency, self.weekday, self.start_hour, self.change_folder):
-            widget.setEnabled(later)
-        self.change_source.setEnabled(later)
+            widget.setEnabled(enabled)
+        self.change_source.setEnabled(enabled)
         self.keep_removed.setEnabled(enabled and self.supports_keep_removed())
+        self.removal_stop.setEnabled(enabled and self.supports_keep_removed())
 
     # --- edits ----------------------------------------------------------------------
 
@@ -330,15 +329,16 @@ class BackupOptions(QWidget):
                               else "\n".join(self.document.problems if self.document else ()))
 
     def change_destination(self) -> None:
-        if self.cfg is None or not self.cfg.reads_schedule:
+        if self.cfg is None:
             return
-        current = self.destination if self.destination is not None else str(self.cfg.destination)
+        current = self.destination if self.destination is not None else (
+            str(self.cfg.destination) if self.cfg.destination else "")
         chosen = settings.effective(self.cfg, self.chosen())
         self.folder_action.folder_options = chosen if chosen.kind == 'folder' else None
         self.folder_action.start(self.cfg, current)
 
     def change_source_folder(self) -> None:
-        if self.cfg is not None and self.cfg.folder_backups:
+        if self.cfg is not None:
             options = settings.effective(self.cfg, self.chosen())
             self.source_action.start(self.cfg, self.source, self.destination, options.keep_removed)
 
@@ -347,15 +347,15 @@ class BackupOptions(QWidget):
             # The nested dialog event loop can finish a pending save or refresh.
             # Keep the confirmed value on the form until the user accepts.
             self.keep_removed.setChecked(True)
-            box = QMessageBox(QMessageBox.Icon.Warning, 'Stop keeping old versions?',
+            box = Popup(QMessageBox.Icon.Warning, 'Stop keeping old versions?',
                               'From the next run, deleted files are permanently deleted from '
                               'the backup and edited files are overwritten.',
                               QMessageBox.StandardButton.Cancel, self)
             box.setInformativeText(
                 'A mistaken deletion or ransomware in the source would be copied into the '
                 'backup with nothing to recover from that run. Existing Removed folders stay '
-                'as they are. The removal stop still pauses a run that would delete more '
-                'than 10% of the files, but it doesn’t catch files that are overwritten.')
+                'as they are. Below, you can choose when Bilby stops and asks before deleting '
+                'many files at once; it doesn’t catch files that are overwritten.')
             confirm = named(QPushButton('Stop Keeping Old Versions'), 'dangerButton')
             box.addButton(confirm, QMessageBox.ButtonRole.DestructiveRole)
             box.setDefaultButton(QMessageBox.StandardButton.Cancel)
@@ -367,13 +367,19 @@ class BackupOptions(QWidget):
             self.keep_removed.setChecked(False)
         self.edited()
 
+    def chosen_removal_stop(self) -> Optional[int]:
+        return settings.REMOVAL_STOPS[self.removal_stop.currentIndex()]
+
+    def removal_stop_chosen(self) -> None:
+        self.edited()
+
     def source_chosen(self, found) -> None:
         self.source = found.path
         self.source_label.setText(settings.folder_text(found.path))
         self.edited()
 
     def choose_albums(self) -> None:
-        if self.cfg is None or not self.cfg.reads_selection:
+        if self.cfg is None:
             return
         chosen = self.pick_albums(self, self.cfg, self.selection.albums)
         if chosen is not None:
@@ -382,7 +388,7 @@ class BackupOptions(QWidget):
     def destination_chosen(self, path: str) -> None:
         # The script's own folder chosen again: no setting at all.
         use_default = self.cfg is not None and self.cfg.backup_id == "main" and (
-            path == str(self.cfg.destination))
+            self.cfg.destination is not None and path == str(self.cfg.destination))
         self.destination = None if use_default else path
         self.edited()
 

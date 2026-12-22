@@ -82,11 +82,9 @@ class BackupList(QWidget):
     def show_snapshot(self, snapshot):
         self.cfg = snapshot.backups[0].cfg if snapshot.backups else snapshot.cfg
         self.items = {item.backup.id: item for item in snapshot.backups}
-        support = self.cfg.reads_backups
-        self.add.setEnabled(support and not self.worker.busy)
-        self.add.setToolTip('Add Backup…' if support else
-                            'Install the update first to add a backup')
-        self.more.setEnabled(support and not self.worker.busy)
+        self.add.setEnabled(not self.worker.busy)
+        self.add.setToolTip('Add Backup…')
+        self.more.setEnabled(not self.worker.busy)
         identifiers = list(self.items)
         shown = [self.list.item(i).data(Qt.ItemDataRole.UserRole)
                  for i in range(self.list.count())]
@@ -163,7 +161,7 @@ class BackupList(QWidget):
             if clicked is not None:
                 self.list.setCurrentItem(clicked)
         current = self.items.get(self.selected_id)
-        if current is None or self.cfg is None or not self.cfg.reads_backups:
+        if current is None or self.cfg is None:
             return
         menu = QMenu(self)
         menu.addAction('Add Backup…', lambda: self.create())
@@ -173,18 +171,21 @@ class BackupList(QWidget):
         remove.setEnabled(current.backup.id != 'main')
         menu.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
 
-    def create(self, source=None):
-        if self.cfg is None or not self.cfg.reads_backups or self.worker.busy:
-            return
+    def create(self, source=None, first=False):
+        # The New Backup screen; `first`: the first backup, made switched on.
+        # Returns the new backup's options, or None when cancelled.
+        if self.cfg is None or self.worker.busy:
+            return None
         options = source.status.schedule if source else None
-        self.dialog = BackupDialog(self, self.cfg, options, self.runner)
+        self.dialog = BackupDialog(self, self.cfg, options, self.runner, first=first)
         self.dialog.exec()
-        created = self.dialog.created
+        created, chosen = self.dialog.created, self.dialog.created_options
         self.dialog.deleteLater()
         self.dialog = None
         if created is not None:
             self.selected.emit(created.id)
             self.refresh()
+        return chosen
 
     def rename(self):
         current = self.items.get(self.selected_id)

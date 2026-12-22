@@ -8,6 +8,8 @@
 #              With $FAKE_LAUNCHCTL_PRINT_REREGISTERED, prints that instead
 #              once the fake launcher has registered the job ("service
 #              register" in $FAKE_LAUNCHCTL_LOG).
+#              With $FAKE_LAUNCHCTL_PRINT_KICKED, prints that instead once
+#              kickstart has been asked (until the job is registered again).
 #   kickstart: appends its arguments to $FAKE_LAUNCHCTL_LOG and exits
 #              $FAKE_LAUNCHCTL_KICK_STATUS (0 by default).
 #   bootout, bootstrap: the same, exiting $FAKE_LAUNCHCTL_BOOT_STATUS.
@@ -16,6 +18,11 @@ print)
     if [ -n "$FAKE_LAUNCHCTL_PRINT_REREGISTERED" ] && \
        grep -qx "service register" "${FAKE_LAUNCHCTL_LOG:-/dev/null}" 2>/dev/null; then
         cat "$FAKE_LAUNCHCTL_PRINT_REREGISTERED"
+        exit 0
+    fi
+    if [ -n "$FAKE_LAUNCHCTL_PRINT_KICKED" ] && \
+       grep -q "^kickstart" "${FAKE_LAUNCHCTL_LOG:-/dev/null}" 2>/dev/null; then
+        cat "$FAKE_LAUNCHCTL_PRINT_KICKED"
         exit 0
     fi
     # Once the fake launcher has registered the app's job, launchd shows it.

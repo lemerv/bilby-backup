@@ -11,6 +11,7 @@ import ast
 import re
 from collections import Counter
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 PBM = ROOT / "src" / "pbm"
@@ -99,7 +100,7 @@ OS_WRITES = {"remove", "unlink", "rename", "replace", "makedirs", "mkdir", "rmdi
 
 # (module, what): (how many, why it writes).
 #
-# install_app.py: `pbm install-app` builds the app bundle in ~/Applications, in
+# install_app.py: `pbm install-app` builds the app bundle in /Applications, in
 # a temporary folder beside it that's swapped in and removed (the user agreed
 # to this on 2026-11-09). It writes no backup state; its paths are the
 # bundle's own, plus the approved external runner below.
@@ -107,7 +108,12 @@ _BUNDLE = "builds the app bundle (pbm install-app), without backup state"
 # Approved 2026-11-14: install the runner outside the signed bundle so script
 # edits don't invalidate BTM. A private sibling is renamed under around_swap's
 # lock; no state, logs, markers, lock contents, database or exports are written.
-_SCRIPT = "install_script: atomic runner install in Application Support (2026-11-14)"
+# Phase 14, approved by the user 2026-12-21: the install moved from
+# install_app to pbm.setup. The app installs its own script on first launch
+# and with Update Backup Script, only while no backup runs and holding the
+# backup's lock; install-app installs only the bundle.
+_SCRIPT = ("setup.install_script: atomic script install in Application Support "
+           "(2026-11-14; moved to pbm.setup 2026-12-21)")
 # Phase 5, agreed 2026-11-10: two editable backup options need one file.
 # Only settings.save writes Config.settings, via a private temporary sibling;
 # no folders, script, marker, logs, database or exports. Behavioural coverage
@@ -118,11 +124,13 @@ _SETTINGS = "settings.save: atomic settings for the selected backup (Phase 8, ap
 # missing_is_failure=no, never overwritten). settings.create_defaults links a
 # temporary sibling into place, which fails if the name is taken, and makes
 # the state folder if it's missing, as the script's own mkdir -p would.
-_DEFAULTS = "settings.create_defaults: the defaults, only when there's no file (Phase 6)"
-# Phase 6, agreed 2026-11-13: migrating this Mac once, with the user's go at
-# that moment, removes the old ~/.local/bin script and the old LaunchAgent
-# plist after the app's job is registered (service.migrate).
-_MIGRATE = "service.migrate removes the old script and LaunchAgent plist (Phase 6)"
+# Approved by the user 2026-12-22 (Phase 14, first launch opens the New Backup
+# screen): through the same exclusive link, setup.first_launch has
+# create_defaults write the main backup's removed record (settings.DELETED_RECORD)
+# instead, only at first launch, only when main has no settings file and no
+# success marker, never replacing a file. The script then skips main quietly.
+_DEFAULTS = ("settings.create_defaults: the defaults, only when there's no file (Phase 6); "
+             "or main's removed record at first launch (2026-12-22)")
 _RUN_NOW = ("controls.kickstart writes the selected backup request, including queued "
             "requests while another backup runs (Phase 8, approved 2026-11-14), "
             "atomically, and removes it if kickstart fails (2026-11-14); "
@@ -155,29 +163,62 @@ _EXFAT = 'only where RENAME_EXCL is unsupported (exFAT): check, then rename (202
 _DELETE = ("approved 2026-12-15: service.delete_backup deletes a removed backup's own "
            "records (state files, export database unopened, logs/<id>/), keeping only "
            "its id record; never main, its destination or source")
+# Phase 14, agreed with the user 2026-12-21: pbm.build_app builds the
+# self-contained bundle in a temporary folder beside its target (dist/, or
+# beside /Applications for install-app) and moves it into place. Its
+# downloads are kept in ~/Library/Caches/bilby-backup-build/ (config.build_cache),
+# each checked by SHA-256 on every use. Neither is backup state.
+_BUILD = "build_app builds the bundle in its own temporary folder (Phase 14, 2026-12-21)"
+_CACHE = "build_app's download cache, ~/Library/Caches/bilby-backup-build (2026-12-21)"
+# Phase 14, step 7 (user, 2026-12-21): pbm build-dmg makes the release's disk
+# image of a built app. It writes only into dist/: a temporary staging folder
+# (the app copied with ditto, an Applications link, Read Me First), then the
+# DMG and its .sha256 replace an earlier pair. Neither is backup state.
+_DMG = "build_dmg makes dist/'s disk image and checksum (Phase 14, 2026-12-21)"
+# The launcher's own writes, in its C source (not seen by the Python scan
+# below): launchd's two log files and the app's log, appended; and, agreed
+# with the user 2026-12-22, last-check beside the lock, created empty and its
+# time set at each start of the job, so the window can say when the schedule
+# last checked. Never the backup's own files.
+LAUNCHER_WRITES = ("O_WRONLY | O_CREAT | O_APPEND", "O_WRONLY | O_CREAT | O_APPEND",
+                   "O_WRONLY | O_CREAT | O_NOFOLLOW")
+
+
+def test_the_launcher_writes_only_its_logs_and_last_check():
+    import re
+    from pbm.build_app import launcher_source
+    source = launcher_source()
+    opened = tuple(re.findall(r"open\(path, (O_[A-Z_ |]+), 0644\)", source))
+    assert sorted(opened) == sorted(LAUNCHER_WRITES)
+    assert source.count("O_CREAT") == len(LAUNCHER_WRITES)
+    assert source.count("futimens(") == 1
+    # The app's log rotates to app.log.1 when full: the only rename.
+    assert source.count("rename(") == 1 and "rename(path, old);" in source
+
+
 WRITES: dict = {
-    ('backup_system/osxphotos-backup.sh', 'rsync copy'): (
+    ('backup_system/bilby-backup.sh', 'rsync copy'): (
         1, 'approved 2026-11-15: script-only copy into destination/source-name; '
            'Homebrew rsync substitution subsequently approved by the user'),
-    ('backup_system/osxphotos-backup.sh', 'failed attempts'): (
+    ('backup_system/bilby-backup.sh', 'failed attempts'): (
         1, 'agreed 2026-11-17: after a finished failed run, the backup\'s own '
            'failed-attempts file (this period\'s start times plus this run\'s), '
            'through a private sibling renamed over it; read to skip scheduled checks '
            'after the first attempt and FAILED_RETRIES retries'),
-    ('backup_system/osxphotos-backup.sh', 'rsync archive'): (
+    ('backup_system/bilby-backup.sh', 'rsync archive'): (
         1, 'approved 2026-11-15: replaced/deleted files move only to sibling '
            'destination/Removed/YYYY-MM-DD HH-MM; source is never written'),
-    ('backup_system/osxphotos-backup.sh', 'tidy logs'): (
+    ('backup_system/bilby-backup.sh', 'tidy logs'): (
         3, 'approved 2026-11-30: once its log has started, a run gzips its own '
            'backup\'s leftover backup-<time>.csv reports (regular files, no .csv.gz '
            'of the name) and removes its backup-<time>.log files from more than 90 days '
            'before its start, keeping the newest 30 and its own. Phase 13 also '
            'removes this backup’s leftover .cleanup.partial files'),
-    ('backup_system/osxphotos-backup.sh', 'cleanup lists'): (
+    ('backup_system/bilby-backup.sh', 'cleanup lists'): (
         5, 'Phase 13, approved 2026-11-30: write NUL-separated paths only to a '
            'partial beside the run log, publish it after a clean Photos run or '
            'discard it, and prune the published list with its log'),
-    ('backup_system/osxphotos-backup.sh', 'rsync delete'): (
+    ('backup_system/bilby-backup.sh', 'rsync delete'): (
         1, 'approved 2026-11-29: keep_removed=no, mirror files deleted/overwritten '
            'without archiving; source never written'),
     ("preferences.py", "mkdir"): (1, _PREFERENCES + ": its folder, if missing"),
@@ -201,9 +242,9 @@ WRITES: dict = {
     ("settings.py", "os.unlink"): (2, _SETTINGS + "; " + _DEFAULTS +
                                    ": each cleans up its temporary sibling"),
     ("settings.py", "unlink"): (2, _SETTINGS + ": the same os.unlink calls"),
-    ("service.py", "os.unlink"): (3, _MIGRATE + "; " + _DELETE + ": its state files and "
+    ("service.py", "os.unlink"): (2, _DELETE + ": its state files and "
                                   "the record's temporary sibling"),
-    ("service.py", "unlink"): (3, _MIGRATE + "; " + _DELETE + ": the same os.unlink calls"),
+    ("service.py", "unlink"): (2, _DELETE + ": the same os.unlink calls"),
     ("service.py", "tempfile.mkstemp"): (1, _DELETE + ": the id record's private sibling"),
     ("service.py", "open wb"): (1, _DELETE + ": the id record's private sibling"),
     ("service.py", "os.replace"): (1, _DELETE + ": the id record over backup-settings"),
@@ -215,19 +256,44 @@ WRITES: dict = {
     ("service.py", "rename"): (1, _PHOTOS_MOVE + "; " + _EXFAT),
     ("service.py", "os.rmdir"): (2, _PHOTOS_MOVE + "; " + _EMPTY_DATED),
     ("service.py", "rmdir"): (2, _PHOTOS_MOVE + "; " + _EMPTY_DATED),
-    ("install_app.py", "mkdir"): (6, _BUNDLE + ": bundle folders and iconset; " +
-                                    _SCRIPT + ": external script folder"),
-    ("install_app.py", "write_text"): (2, _BUNDLE + ": launcher.m and launch.py"),
-    ("install_app.py", "tempfile.mkstemp"): (1, _SCRIPT + ": private temporary sibling"),
-    ("install_app.py", "write_bytes"): (1, _SCRIPT + ": write only the private sibling"),
-    ("install_app.py", "chmod"): (1, _SCRIPT + ": sibling made executable (0755)"),
-    ("install_app.py", "unlink"): (1, _SCRIPT + ": sibling cleanup, including failure"),
-    ("install_app.py", "open wb"): (2, _BUNDLE + ": Info.plist and the job's plist"),
-    ("install_app.py", "os.rename"): (3, _BUNDLE + ": old bundle out, new in; " +
-                                        _SCRIPT + ": sibling into installed script"),
-    ("install_app.py", "rename"): (3, _BUNDLE + "; " + _SCRIPT + ": same os.rename calls"),
-    ("install_app.py", "shutil.rmtree"): (2, _BUNDLE + ": removes the temporary folder, and "
-                                              "the app under its earlier name if ours"),
+    ("install_app.py", "mkdir"): (1, _BUNDLE + ": the destination folder"),
+    ("install_app.py", "os.rename"): (2, _BUNDLE + ": old bundle out, new in"),
+    ("install_app.py", "rename"): (2, _BUNDLE + ": the same os.rename calls"),
+    ("setup.py", "mkdir"): (1, _SCRIPT + ": its Application Support folder"),
+    ("setup.py", "tempfile.mkstemp"): (1, _SCRIPT + ": private temporary sibling"),
+    ("setup.py", "write_bytes"): (1, _SCRIPT + ": write only the private sibling"),
+    ("setup.py", "chmod"): (1, _SCRIPT + ": sibling made executable (0755)"),
+    ("setup.py", "unlink"): (1, _SCRIPT + ": sibling cleanup, including failure"),
+    ("setup.py", "os.rename"): (1, _SCRIPT + ": sibling into the installed script"),
+    ("setup.py", "rename"): (1, _SCRIPT + ": the same os.rename call"),
+    ("install_app.py", "shutil.rmtree"): (1, _BUNDLE + ": removes the temporary folder"),
+    ("build_dmg.py", "mkdir"): (2, _DMG + ": dist/ and the staging window folder"),
+    ("build_dmg.py", "symlink_to"): (1, _DMG + ": the window's link to /Applications"),
+    ("build_dmg.py", "shutil.copy2"): (1, _DMG + ": Read Me First into the window"),
+    ("build_dmg.py", "write_text"): (1, _DMG + ": the checksum, beside the staged DMG"),
+    ("build_dmg.py", "os.replace"): (2, _DMG + ": the DMG and its checksum into dist/"),
+    ("build_dmg.py", "shutil.rmtree"): (1, _DMG + ": removes the staging folder"),
+    ("build_app.py", "mkdir"): (10, _BUILD + ": the bundle's folders, the iconset, the "
+                                   "cache, dist/ and the target's folder"),
+    ("build_app.py", "write_text"): (4, _BUILD + ": launcher.m, launch.py, the osxphotos "
+                                        "wrapper and the licences' README"),
+    ("build_app.py", "chmod"): (1, _BUILD + ": the osxphotos wrapper made executable"),
+    ("build_app.py", "open wb"): (3, _BUILD + ": Info.plist, the job's plist; " + _CACHE),
+    ("build_app.py", "tempfile.mkstemp"): (1, _CACHE + ": the download's private sibling"),
+    ("build_app.py", "os.replace"): (1, _CACHE + ": the verified download into place"),
+    ("build_app.py", "os.rename"): (4, _BUILD + ": the finished bundle into place, an earlier "
+                                       "dist/ build out of the way; " + _CACHE +
+                                       ": the built rsync into place"),
+    ("build_app.py", "rename"): (4, _BUILD + "; " + _CACHE + ": the same os.rename calls"),
+    ("build_app.py", "unlink"): (4, _BUILD + ": trimming unused Qt modules and Python parts; "
+                                    + _CACHE + ": the download's sibling, on failure too"),
+    ("build_app.py", "shutil.copy2"): (4, _BUILD + ": rsync into the bundle; " + _CACHE +
+                                          ": the built rsync and its COPYING"),
+    ("build_app.py", "shutil.copytree"): (1, _BUILD + ": pbm into the bundled Python"),
+    ("build_app.py", "shutil.ignore_patterns"): (1, "not a write: copytree's filter"),
+    ("build_app.py", "shutil.rmtree"): (6, _BUILD + ": trimming, the temporary folders, an "
+                                           "earlier dist/ build; " + _CACHE +
+                                           ": rsync's build folder and a stale build"),
 }
 
 
@@ -286,25 +352,25 @@ def test_nothing_writes():
                 found[(name, f"shutil.{attribute_call(node, 'shutil')}")] += 1
             if attribute_call(node, "tempfile") in {"mkstemp", "NamedTemporaryFile"}:
                 found[(name, f"tempfile.{attribute_call(node, 'tempfile')}")] += 1
-    script = (PBM / 'backup_system/osxphotos-backup.sh').read_text()
+    script = (PBM / 'backup_system/bilby-backup.sh').read_text()
     copies = [line for line in script.splitlines()
               if 'run_wait /usr/bin/caffeinate -i "$FOLDER_RSYNC"' in line and '--progress' in line]
-    found[('backup_system/osxphotos-backup.sh', 'rsync copy')] += len(copies)
+    found[('backup_system/bilby-backup.sh', 'rsync copy')] += len(copies)
     if re.search(r'\bARGS\+?=\([^\n]*--backup(?=[\s)])', script) and \
             '"--backup-dir=$REMOVED_RUN"' in script:
-        found[('backup_system/osxphotos-backup.sh', 'rsync archive')] += len(copies)
+        found[('backup_system/bilby-backup.sh', 'rsync archive')] += len(copies)
     if 'ARGS+=(--delete)' in script:
-        found[('backup_system/osxphotos-backup.sh', 'rsync delete')] += len(copies)
+        found[('backup_system/bilby-backup.sh', 'rsync delete')] += len(copies)
     # tidy_logs: compress reports, remove old logs and remove orphaned partials.
-    found[('backup_system/osxphotos-backup.sh', 'tidy logs')] += sum(
+    found[('backup_system/bilby-backup.sh', 'tidy logs')] += sum(
         1 for line in script.splitlines()
         if '"$OLD"' in line and re.search(r'\b(?:rm|gzip|mv|cp|>)', line))
-    found[('backup_system/osxphotos-backup.sh', 'cleanup lists')] += sum(
+    found[('backup_system/bilby-backup.sh', 'cleanup lists')] += sum(
         1 for line in script.splitlines()
         if re.search(r'(?:rm -f|mv -f|>\s*")', line)
         and any(name in line for name in ('$PBM_CLEANUP_LIST', '${OLD%.log}.cleanup')))
     # Every write naming the failed-attempts file: its one atomic replacement.
-    found[('backup_system/osxphotos-backup.sh', 'failed attempts')] += sum(
+    found[('backup_system/bilby-backup.sh', 'failed attempts')] += sum(
         1 for line in script.splitlines()
         if '"$FAILED_FILE' in line and ('>' in line or 'mv ' in line or 'rm ' in line))
     check_allowed(found, WRITES, "file writes")
@@ -313,8 +379,8 @@ def test_nothing_writes():
 def test_only_service_moves_exported_files():
     found = set()
     for name, tree in modules().items():
-        if name == 'install_app.py':
-            continue  # its three bundle/script renames are counted in WRITES
+        if name in ('install_app.py', 'build_app.py', 'setup.py'):
+            continue  # their bundle, cache and script renames are counted in WRITES
         for function in (node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)):
             found.update((name, function.name, ast.unparse(node))
                          for node in calls(function)
@@ -329,7 +395,7 @@ def test_only_service_moves_exported_files():
 
 
 def test_folder_source_is_never_a_write_target():
-    script = (PBM / 'backup_system/osxphotos-backup.sh').read_text()
+    script = (PBM / 'backup_system/bilby-backup.sh').read_text()
     commands = [line.strip() for line in script.splitlines()
                 if 'run_wait /usr/bin/caffeinate -i "$FOLDER_RSYNC"' in line]
     assert len(commands) == 2
@@ -409,15 +475,15 @@ def test_only_controls_starts_a_backup():
         assert not flags, f"kickstart -k in controls.py, line {flags}"
 
 
-# Phase 6, agreed 2026-11-13: each of these changes what launchd runs, so each
+# Phase 6, agreed 2026-11-13: registering changes what launchd runs, so it
 # lives in exactly one module. service.py registers and unregisters the job
-# (through the app's launcher), boots out the old LaunchAgent once while
-# migrating (bootstrap only to put it back if registering fails), and takes
-# backup.lock (flock, opened read-only) while it changes the job. install_app
-# writes the launcher whose --service modes do the registering.
-CONFINED = {
+# (through the app's launcher) and takes backup.lock (flock, opened
+# read-only) while it changes the job. install_app writes the launcher whose
+# --service modes do the registering. Bilby Backup is a new app (2026-12-21):
+# nothing boots out or bootstraps a LaunchAgent (home None: no module may).
+CONFINED: dict[str, tuple[set[str], Optional[str]]] = {
     "registration": ({"register", "unregister"}, "service.py"),
-    "bootout": ({"bootout", "bootstrap"}, "service.py"),
+    "bootout": ({"bootout", "bootstrap"}, None),
 }
 
 
@@ -445,8 +511,13 @@ def test_the_lock_is_taken_only_by_service_and_read_only():
 # The one osxphotos command the app runs itself, with its reason. Approved by
 # the user 2026-11-15 (Phase 9): the Settings tab's album picker needs the
 # library's album names. `osxphotos albums --json` only lists them.
+#
+# Phase 14, approved by the user 2026-12-21: the app's self-test runs the
+# bundled osxphotos's --version, which only prints its version, to check a
+# build before it's released.
 OSXPHOTOS_COMMANDS = {
     "albums.py": "[str(cfg.osxphotos), 'albums', '--json']",
+    "self_test.py": "[str(tools / 'osxphotos'), '--version']",
 }
 
 
@@ -488,7 +559,7 @@ def test_text_helpers_are_defined_once():
 # read from the real plist and script where practical.
 PATH_FRAGMENTS = ("Application Support", "Library/Logs", ".local/", "LaunchAgents",
                   "Mobile Documents", "CloudDocs",
-                  "com.local.osxphotos-backup", "photos-backup.job", ".osxphotos_export.db",
+                  "com.local.osxphotos-backup", "bilby-backup.job", "export.db",
                   "last-successful-backup", "backup.lock", "run-now")
 
 
@@ -600,3 +671,14 @@ def test_process_signals_are_confined_and_recorded():
                 if isinstance(node, ast.FunctionDef) and node.name == "stop")
     assert any(isinstance(node.func, ast.Name) and node.func.id == "sender"
                for node in calls(stop))
+
+
+def test_every_popup_is_a_popup():
+    # One size and style for every pop-up (user, 2026-12-22): widgets.Popup,
+    # never a bare QMessageBox, which would size itself to its text.
+    found = sorted(name for name, tree in modules().items()
+                   if name != "gui/widgets.py"
+                   for node in ast.walk(tree)
+                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id == "QMessageBox")
+    assert not found, f"QMessageBox(...) outside widgets.Popup: {found}"

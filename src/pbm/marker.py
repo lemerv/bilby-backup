@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import re
+import stat
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -89,3 +90,16 @@ def failures(path: Path, period_start: datetime) -> int:
     lines = raw.decode("utf-8", errors="replace").split("\n")[:-1][:FAILURE_LINES]
     start = f"{period_start:%Y-%m-%d %H:%M}"
     return sum(1 for line in lines if FAILURE_LINE.fullmatch(line) and line >= start)
+
+
+# When the schedule last checked (config.LAST_CHECK): the launcher touches an
+# empty file each time launchd starts it, whether or not a backup follows.
+# None when it isn't there, or isn't a regular file.
+def last_check(path: Path) -> Optional[datetime]:
+    try:
+        found = path.lstat()
+    except OSError:
+        return None
+    if not stat.S_ISREG(found.st_mode):
+        return None
+    return datetime.fromtimestamp(found.st_mtime)

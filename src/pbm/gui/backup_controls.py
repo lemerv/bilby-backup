@@ -11,7 +11,7 @@ from pbm import active, controls, launchd, settings
 from pbm.config import Config
 from pbm.core import PbmError, run
 from pbm.gui.tasks import Background, Task
-from pbm.gui.widgets import message, muted
+from pbm.gui.widgets import message, muted, Popup
 from pbm.status import BackupStatus, Kind
 
 
@@ -79,19 +79,17 @@ class BackupControls(QWidget):
 
     def show_status(self, cfg: Config, status: BackupStatus) -> None:
         self.cfg, self.status = cfg, status
-        running = status.kind.value in (Kind.RUNNING, Kind.STALLED) and status.queue_supported
+        running = status.kind.value in (Kind.RUNNING, Kind.STALLED)
         paused = settings.paused(status.schedule, status.read_at)
         self.stop_button.setVisible(running)
-        self.stop_button.setEnabled(cfg.stop_and_pause and not self.acting)
+        self.stop_button.setEnabled(not self.acting)
         self.pause_button.setVisible(not paused)
-        self.pause_button.setEnabled(cfg.stop_and_pause and not self.acting)
+        self.pause_button.setEnabled(not self.acting)
         self.resume_button.setVisible(paused)
-        self.resume_button.setEnabled(cfg.stop_and_pause and not self.acting)
+        self.resume_button.setEnabled(not self.acting)
         if not self.acting:
             self.note.setText('Off' if not status.schedule.enabled else
                               settings.pause_description(status.schedule) if paused else '')
-        if not cfg.stop_and_pause:
-            self.note.setText('Install the update first to use Stop and Pause.')
 
     def busy(self, text: str) -> None:
         self.acting = True
@@ -121,16 +119,22 @@ class BackupControls(QWidget):
 
     def confirm(self, cfg: Config, choice: str | None, checked: controls.StopCheck) -> bool:
         name = checked.name or f"backup {cfg.backup_id}"
-        title = 'Pause backup' if choice is not None else 'Stop backup'
-        detail = (checked.continuation if choice is None else
-                  f'Pause: {choice}. Run Backup Now can run once and keeps the pause.')
-        detail += ('\n\nStopping ends the whole pass. Other backups can run at the next '
-                   '15-minute check, or with Run Backup Now. Pending requests stay queued '
-                   'until they expire.')
+        if choice is None:
+            text = f"Stop the {name} backup?"
+            detail = checked.continuation
+        else:
+            text = f"Stop and pause the {name} backup?"
+            when = choice[0].lower() + choice[1:]
+            detail = (f"It stops now and doesn't run on its schedule for {when}. "
+                      if choice[0].isdigit() else
+                      f"It stops now and doesn't run on its schedule {when}. ")
+            detail += "Run Backup Now still runs it once. " + checked.continuation
+        detail += (" Backups waiting behind it don't start until the next background check, "
+                   "or until you press Run Backup Now.")
         if checked.waiting:
-            detail += '\n\nOther backups that may be waiting: ' + ', '.join(checked.waiting) + '.'
-        box = QMessageBox(QMessageBox.Icon.Question, title, f'{title}: {name}?',
-                          QMessageBox.StandardButton.Cancel, self)
+            detail += " Waiting to run next: " + ", ".join(checked.waiting) + "."
+        box = Popup(QMessageBox.Icon.Question, "Stop Backup", text,
+                    QMessageBox.StandardButton.Cancel, self)
         box.setInformativeText(detail)
         go = box.addButton('Stop and Pause' if choice is not None else 'Stop Backup',
                            QMessageBox.ButtonRole.AcceptRole)

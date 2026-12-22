@@ -8,7 +8,7 @@ from pbm.core import PbmError
 
 
 def test_missing_odd_and_saved(tmp_path):
-    path = tmp_path / "Photos Backup/preferences"
+    path = tmp_path / "Bilby Backup/preferences"
     assert preferences.read_accent(path) == "tan"
     path.parent.mkdir()
     path.write_bytes(b"accent=neon\n")
@@ -36,6 +36,6 @@ def test_save_makes_the_folder_and_reports_failure(tmp_path):
 def test_path_without_loading_config(monkeypatch, tmp_path):
     monkeypatch.delenv("PBM_PREFERENCES", raising=False)
     assert config.preferences_path(home=tmp_path) == \
-        tmp_path / "Library/Application Support/Photos Backup/preferences"
+        tmp_path / "Library/Application Support/Bilby Backup/preferences"
     monkeypatch.setenv("PBM_PREFERENCES", str(tmp_path / "p"))
     assert config.preferences_path() == Path(tmp_path / "p") == config.load().preferences

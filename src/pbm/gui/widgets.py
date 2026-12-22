@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Iterator, TypeVar
 
 from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QAbstractSpinBox, QComboBox,
                                QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
                                QPushButton, QSizePolicy, QTableWidget, QVBoxLayout, QWidget)
@@ -21,8 +21,20 @@ ROW_HEIGHT = 48   # a form Inset's rows with a control: a pop-up menu's row
 CONTROLS = (QAbstractButton, QAbstractSlider, QAbstractSpinBox, QComboBox, QLineEdit)
 
 
+W = TypeVar("W", bound=QWidget)
+
+
 def named(widget, name: str):
     widget.setObjectName(name)
+    return widget
+
+
+def tabular_digits(widget: W) -> W:
+    # Every digit the same width, so ticking times don't make the text after
+    # them jump (the font's tabular figures, "tnum").
+    font = widget.font()
+    font.setFeature(QFont.Tag("tnum"), 1)
+    widget.setFont(font)
     return widget
 
 
@@ -146,7 +158,7 @@ class Inset(QFrame):
         self.rows.setContentsMargins(0, 0, 0, 0)
         self.rows.setSpacing(0)
 
-    def add_row(self, *cells: QWidget, stretch: int = -1) -> None:
+    def add_row(self, *cells: QWidget, stretch: int = -1) -> QFrame:
         first = not self.rows.count()
         row = named(QFrame(), "insetFirst" if first else "insetRow")
         layout = QHBoxLayout(row)
@@ -157,6 +169,7 @@ class Inset(QFrame):
         if self.form and any(has_control(cell) for cell in cells):
             row.setMinimumHeight(ROW_HEIGHT + (0 if first else 1))   # and the hairline
         self.rows.addWidget(row)
+        return row
 
     def add_fact(self, key: str, value: QWidget | str) -> QLabel | QWidget:
         # A "key   value" row; returns the value widget so callers can update it.
@@ -415,11 +428,26 @@ def sized_once(widget: QTableWidget) -> Iterator[None]:
             header.setSectionResizeMode(column, mode)
 
 
+POPUP_WIDTH = 420   # every pop-up's text column, so they all look alike (user, 2026-12-22)
+
+
+class Popup(QMessageBox):
+    # Every pop-up in the app: the same width and plain text, a short bold
+    # line (text) and the detail beneath it (setInformativeText).
+    def __init__(self, icon: QMessageBox.Icon, title: str, text: str,
+                 buttons: QMessageBox.StandardButton = QMessageBox.StandardButton.NoButton,
+                 parent: QWidget | None = None):
+        super().__init__(icon, title, text, buttons, parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setStyleSheet(f"QLabel#qt_msgbox_label, QLabel#qt_msgbox_informativelabel "
+                           f"{{ min-width: {POPUP_WIDTH}px; max-width: {POPUP_WIDTH}px; }}")
+
+
 def message(parent: QWidget, title: str, text: str,
             icon: QMessageBox.Icon = QMessageBox.Icon.Warning) -> QMessageBox:
     # A sheet-style message: a traceback goes under Show Details. Returned
     # unopened, so the caller can exec() it (and a test can see it).
-    box = QMessageBox(icon, title, title, QMessageBox.StandardButton.Ok, parent)
+    box = Popup(icon, title, title, QMessageBox.StandardButton.Ok, parent)
     if "Traceback" in text:
         box.setInformativeText("Something went wrong. Details below.")
         box.setDetailedText(text)

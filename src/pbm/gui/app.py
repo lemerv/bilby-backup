@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from pbm.core import APP_NAME
 from pbm.gui import macos, theme
 from pbm.gui.collector import collect_on_ui_thread
+from pbm.gui.widgets import Popup
 
 
 
@@ -20,7 +21,7 @@ def report_unexpected(kind, value, tb) -> None:
     # Errors in Qt slots would otherwise only reach stderr.
     text = "".join(traceback.format_exception(kind, value, tb))
     print(text, file=sys.stderr)
-    box = QMessageBox(QMessageBox.Icon.Critical, APP_NAME, "Something went wrong.")
+    box = Popup(QMessageBox.Icon.Critical, APP_NAME, "Something went wrong.")
     box.setInformativeText(str(value))
     box.setDetailedText(text)
     box.exec()
@@ -36,8 +37,16 @@ def main() -> int:
     # The accent colour, before the first window so it never opens in the default.
     # A one-off read of a few bytes before the event loop starts: the recorded
     # exception to "the UI thread never reads files" (approved 2026-11-15).
-    from pbm import config, preferences
+    from pbm import config, preferences, setup
     app.setProperty("pbmAccent", preferences.read_accent(config.preferences_path()))
+    # Only from Applications (Phase 14): from the disk image or Downloads,
+    # say to move it and quit. Its own path only, no file read.
+    if problem := setup.misplaced(config.own_bundle()):
+        box = Popup(QMessageBox.Icon.Information, APP_NAME,
+                          f"Move {APP_NAME} to Applications")
+        box.setInformativeText(problem)
+        box.exec()
+        return 1
 
     from pbm.gui import tasks
     from pbm.gui.main_window import MainWindow

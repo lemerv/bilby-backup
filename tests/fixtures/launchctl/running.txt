@@ -1,6 +1,6 @@
-gui/501/local.photos-backup.job = {
+gui/501/io.github.lemerv.bilby-backup.job = {
 	active count = 1
-	path = /Users/me/Library/LaunchAgents/local.photos-backup.job.plist
+	path = /Users/me/Library/LaunchAgents/io.github.lemerv.bilby-backup.job.plist
 	type = LaunchAgent
 	state = running
 
@@ -27,7 +27,7 @@ gui/501/local.photos-backup.job = {
 
 	environment = {
 		OSLogRateLimit => 64
-		XPC_SERVICE_NAME => local.photos-backup.job
+		XPC_SERVICE_NAME => io.github.lemerv.bilby-backup.job
 	}
 
 	domain = gui/501 [100021]
@@ -53,7 +53,7 @@ gui/501/local.photos-backup.job = {
 		type = resource
 		state = active
 		active count = 1
-		name = local.photos-backup.job
+		name = io.github.lemerv.bilby-backup.job
 	}
 
 	jetsam coalition = {
@@ -61,7 +61,7 @@ gui/501/local.photos-backup.job = {
 		type = jetsam
 		state = active
 		active count = 1
-		name = local.photos-backup.job
+		name = io.github.lemerv.bilby-backup.job
 	}
 
 	spawn type = daemon (3)

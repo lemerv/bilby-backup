@@ -339,6 +339,7 @@ class RunState:
     current_bytes: int | None = None
     current_size: int | None = None
     brake: int | None = None
+    brake_limit: int | None = None    # the stop's percent; older logs lack it
     folder_warning: str | None = None
     folder_stats: dict[str, int] = field(default_factory=dict)
     metadata: int = 0
@@ -386,6 +387,7 @@ class RunState:
                 self.summary['processed'] = self.folder_stats['source']
         elif kind is Kind.BRAKE:
             self.brake = event.counts.get('removals')
+            self.brake_limit = event.counts.get('limit')
         elif kind is Kind.FOLDER_WARNING:
             self.folder_warning = event.text
         elif kind is Kind.SOURCE_UNAVAILABLE:

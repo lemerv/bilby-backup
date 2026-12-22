@@ -14,12 +14,16 @@ from test_multiple_script import extra
 FAKE_RSYNC = Path(__file__).parent / 'fixtures/fake-rsync'
 
 
-def prepare(tmp_path, source_files=8, mirror_files=10, removals=2):
+def prepare(tmp_path, source_files=8, mirror_files=10, removals=2, keep='yes', stop=None):
+    # The removal stop applies only with keep='no' (user, 2026-12-22).
     source = tmp_path / 'Source'
     source.mkdir()
     for n in range(source_files):
         (source / ('.state.json' if n == 0 else f'f{n}.txt')).write_text('source')
-    state, destination = extra(tmp_path, other=f'kind=folder\nsource={source}\n')
+    other = f'kind=folder\nsource={source}\nkeep_removed={keep}\n'
+    if stop is not None:
+        other += f'removal_stop={stop}\n'
+    state, destination = extra(tmp_path, other=other)
     mirror = destination / source.name
     mirror.mkdir()
     for n in range(mirror_files):
@@ -37,7 +41,7 @@ def prepare(tmp_path, source_files=8, mirror_files=10, removals=2):
 def execute(tmp_path, **kwargs):
     result, _, _, _ = run_script(tmp_path, raw=b'enabled=no\n', now=REQUEST_NOW,
                                   folder_rsync=FAKE_RSYNC, **kwargs)
-    logs = sorted((tmp_path / 'home/Library/Logs/osxphotos-backup/b2').glob('*.log'))
+    logs = sorted((tmp_path / 'home/Library/Logs/Bilby Backup/b2').glob('*.log'))
     return result, logs[-1].read_text() if logs else ''
 
 
@@ -49,15 +53,15 @@ def test_cleanup_setting_has_no_effect_on_folder_backups(tmp_path):
     result, text = execute(tmp_path)
     assert result.returncode == 0 and 'Folder summary:' in text
     assert 'Clean-up list' not in text and not (stub / 'args.1').exists()
-    assert not list((tmp_path / 'home/Library/Logs/osxphotos-backup').rglob('*.cleanup*'))
+    assert not list((tmp_path / 'home/Library/Logs/Bilby Backup').rglob('*.cleanup*'))
 
 
 def test_removal_brake_writes_no_copy_and_no_marker(tmp_path):
-    state, source, _, mirror, stub = prepare(tmp_path)
+    state, source, _, mirror, stub = prepare(tmp_path, keep='no')
     before = {p.name: p.read_bytes() for p in source.iterdir()}
     result, log = execute(tmp_path)
     assert result.returncode == 0
-    assert 'Folder brake: removals=2 mirror=10' in log
+    assert 'Folder brake: removals=2 mirror=10 limit=10' in log
     assert not (state / 'last-successful-backup').exists()
     assert (stub / 'rsync-calls').read_text().strip() == '1'
     assert {p.name: p.read_bytes() for p in source.iterdir()} == before
@@ -69,7 +73,8 @@ def test_removal_brake_writes_no_copy_and_no_marker(tmp_path):
 ])
 def test_threshold_empty_source_first_copy_and_edits(tmp_path, source_files,
                                                    mirror_files, removals, brake):
-    state, source, destination, _, stub = prepare(tmp_path, source_files, mirror_files, removals)
+    state, source, destination, _, stub = prepare(tmp_path, source_files, mirror_files, removals,
+                                                  keep='no')
     result, log = execute(tmp_path)
     assert result.returncode == 0
     assert ('Folder brake:' in log) == brake
@@ -78,7 +83,7 @@ def test_threshold_empty_source_first_copy_and_edits(tmp_path, source_files,
         args = (stub / 'rsync-args.2').read_text().splitlines()
         assert args[-2:] == [str(source) + '/', str(destination / source.name) + '/']
         assert '--whole-file' in args and '--progress' in args
-        assert f'--backup-dir={destination}/Removed/2026-11-14 10-00' in args
+        assert '--delete' in args and not any(arg.startswith('--backup') for arg in args)
         assert not any(arg in args for arg in ('--inplace', '--remove-source-files'))
 
 
@@ -97,8 +102,8 @@ def test_summary_counts_the_copys_deletions_not_the_preview(tmp_path, deleted):
 
 
 def test_removal_brake_logs_once_a_day_unless_requested(tmp_path):
-    state, _, _, _, stub = prepare(tmp_path)
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup/b2'
+    state, _, _, _, stub = prepare(tmp_path, keep='no')
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup/b2'
     _, log = execute(tmp_path)
     assert 'Folder brake:' in log
     assert (state / 'destination-unavailable').read_text() == '2026-11-14 brake\n'
@@ -133,14 +138,14 @@ def test_source_and_destination_drive_checks_leave_no_temporary_files(tmp_path):
     _, log = execute(tmp_path, disk_uuid='SAME-UUID', temporaries=made)
     assert 'not available' not in log and 'Folder preview:' in log
     paths = made.read_text().split()
-    assert sum('osxphotos-backup-uuid' in path for path in paths) >= 2
+    assert sum('bilby-backup-uuid' in path for path in paths) >= 2
     assert [path for path in paths if Path(path).exists()] == []
 
 
 def test_override_is_one_requested_run_and_then_expires(tmp_path):
-    state, _, _, _, stub = prepare(tmp_path)
+    state, _, _, _, stub = prepare(tmp_path, keep='no')
     (state / 'run-now').write_text(request_text() + 'backup=b2\nallow_removals=yes\n'
-                                   'keep_removed=yes\n')
+                                   'keep_removed=no\n')
     result, log = execute(tmp_path)
     assert result.returncode == 0
     assert 'Allowed removals: this requested run only' in log
@@ -152,19 +157,19 @@ def test_override_is_one_requested_run_and_then_expires(tmp_path):
     assert 'Folder brake:' in log and not (state / 'last-successful-backup').exists()
 
 
-@pytest.mark.parametrize('confirmed', ['', 'keep_removed=no\n', 'keep_removed=maybe\n'])
+@pytest.mark.parametrize('confirmed', ['', 'keep_removed=yes\n', 'keep_removed=maybe\n'])
 def test_override_only_applies_in_the_confirmed_retention_mode(tmp_path, confirmed):
     # Settings are read when the run starts; a queued override confirmed for
     # another mode, or one that names none, must not bypass the removal stop.
-    state, source, _, mirror, stub = prepare(tmp_path)
+    state, source, _, mirror, stub = prepare(tmp_path, keep='no')
     (state / 'run-now').write_text(request_text() + 'backup=b2\nallow_removals=yes\n' + confirmed)
     result, log = execute(tmp_path)
     assert result.returncode == 0
     mode = confirmed.removeprefix('keep_removed=').strip()
     mode = mode if mode in ('yes', 'no') else 'unknown'
     assert (f'Allowed removals ignored: confirmed with keep_removed={mode}, '
-            'now keep_removed=yes') in log
-    assert 'Folder brake: removals=2 mirror=10' in log
+            'now keep_removed=no') in log
+    assert 'Folder brake: removals=2 mirror=10 limit=10' in log
     assert 'Allowed removals:' not in log.replace('Allowed removals ignored:', '')
     assert 'Folder copy started' not in log
     assert (stub / 'rsync-calls').read_text().strip() == '1'
@@ -173,9 +178,7 @@ def test_override_only_applies_in_the_confirmed_retention_mode(tmp_path, confirm
 
 
 def test_override_in_exact_mirror_mode_needs_that_mode_confirmed(tmp_path):
-    state, _, _, _, stub = prepare(tmp_path)
-    with open(state / 'backup-settings', 'a') as stream:
-        stream.write('keep_removed=no\n')
+    state, _, _, _, stub = prepare(tmp_path, keep='no')
     (state / 'run-now').write_text(request_text() + 'backup=b2\nallow_removals=yes\n'
                                    'keep_removed=no\n')
     _, log = execute(tmp_path)
@@ -186,10 +189,38 @@ def test_override_in_exact_mirror_mode_needs_that_mode_confirmed(tmp_path):
 
 
 def test_expired_override_does_not_allow_removals(tmp_path):
-    state, _, _, _, _ = prepare(tmp_path)
+    state, _, _, _, _ = prepare(tmp_path, keep='no')
     (state / 'run-now').write_text('kind=run-again\nrequested=1\nbackup=b2\nallow_removals=yes\n')
     _, log = execute(tmp_path)
     assert 'Folder brake:' in log and 'Allowed removals:' not in log
+
+
+@pytest.mark.parametrize('source_files,removals', [(8, 2), (0, 0)])
+def test_keeping_removed_files_never_stops(tmp_path, source_files, removals):
+    # Removed keeps whatever goes, so there's nothing to ask (user, 2026-12-22).
+    state, source, destination, _, stub = prepare(tmp_path, source_files, 10, removals)
+    _, log = execute(tmp_path)
+    assert 'Folder brake:' not in log and 'Folder copy started' in log
+    args = (stub / 'rsync-args.2').read_text().splitlines()
+    assert f'--backup-dir={destination}/Removed/2026-11-14 10-00' in args
+    assert (state / 'last-successful-backup').exists()
+
+
+@pytest.mark.parametrize('stop,source_files,removals,brake', [
+    ('5', 9, 1, True), ('15', 9, 1, False), ('20', 8, 2, False), ('15', 8, 2, True),
+    ('never', 8, 2, False), ('never', 0, 0, False), ('95', 0, 0, True), ('bad', 8, 2, True),
+])
+def test_removal_stop_uses_the_chosen_share(tmp_path, stop, source_files, removals, brake):
+    # More than the chosen share of the mirror's 10 files; never, not even when the
+    # source is empty. A bad value keeps the default 10%.
+    state, _, _, _, _ = prepare(tmp_path, source_files, 10, removals, keep='no', stop=stop)
+    _, log = execute(tmp_path)
+    assert ('Folder brake:' in log) is brake
+    limit = '10' if stop == 'bad' else stop
+    assert f', removal_stop={limit}, ' in log
+    if brake:
+        assert f'Folder brake: removals={removals} mirror=10 limit={limit}' in log
+    assert (state / 'last-successful-backup').exists() is not brake
 
 
 def test_missing_source_logs_once_without_marker(tmp_path):
@@ -200,7 +231,7 @@ def test_missing_source_logs_once_without_marker(tmp_path):
     _, first = execute(tmp_path)
     assert 'Source not available:' in first
     execute(tmp_path)
-    assert len(list((tmp_path / 'home/Library/Logs/osxphotos-backup/b2').glob('*.log'))) == 1
+    assert len(list((tmp_path / 'home/Library/Logs/Bilby Backup/b2').glob('*.log'))) == 1
     assert not (state / 'last-successful-backup').exists()
     assert not (stub / 'rsync-calls').exists()
 
@@ -318,12 +349,10 @@ def test_no_overwrite_of_existing_removed_run(tmp_path):
 
 @pytest.mark.parametrize('keep_removed', ['yes', 'no'])
 def test_preview_and_copy_share_flags_for_the_selected_mode(tmp_path, keep_removed):
-    state, _, destination, _, stub = prepare(tmp_path, removals=0)
-    with (state / 'backup-settings').open('a') as stream:
-        stream.write(f'keep_removed={keep_removed}\n')
+    state, _, destination, _, stub = prepare(tmp_path, removals=0, keep=keep_removed)
     result, log = execute(tmp_path)
     assert result.returncode == 0
-    assert f'start_hour=0, keep_removed={keep_removed}, destination=' in log
+    assert f'start_hour=0, keep_removed={keep_removed}, removal_stop=10, destination=' in log
     assert ('Folder mode: exact mirror' in log) is (keep_removed == 'no')
     dry = (stub / 'rsync-args.1').read_text().splitlines()
     copy = (stub / 'rsync-args.2').read_text().splitlines()
@@ -369,7 +398,7 @@ def test_keep_removed_resets_between_folder_backups_in_one_pass(tmp_path):
         extra(tmp_path, identifier, other=f'kind=folder\nsource={source}\n{setting}')
     result, _ = execute(tmp_path)
     assert result.returncode == 0
-    log_root = tmp_path / 'home/Library/Logs/osxphotos-backup'
+    log_root = tmp_path / 'home/Library/Logs/Bilby Backup'
     for index, identifier, mode in [(1, 'b2', 'no'), (3, 'b3', 'yes'), (5, 'b4', 'yes')]:
         log = next((log_root / identifier).glob('*.log')).read_text()
         assert f'keep_removed={mode}' in log
@@ -389,7 +418,7 @@ def test_stop_ends_folder_child_without_success(tmp_path):
 
 
 def test_folder_settings_round_trip_capability_and_main_protection(tmp_path):
-    cfg = replace(config.load(), reads_backups=True, reads_schedule=True, folder_backups=True)
+    cfg = config.load()
     options = settings.Options(kind='folder', source=str(tmp_path / '.hidden'),
                                source_uuid='AB-CD', destination=str(tmp_path / 'destination'))
     with pytest.raises(PbmError, match='added backup'):
@@ -397,7 +426,7 @@ def test_folder_settings_round_trip_capability_and_main_protection(tmp_path):
     backup = settings.create_backup(cfg, options)
     assert settings.read(backup).options == replace(options, enabled=False)
     assert settings.parse(b'').options.kind == 'photos'
-    assert settings.effective(replace(cfg, folder_backups=False), options).kind == 'photos'
+    assert settings.effective(cfg, options).kind == 'photos'   # main is always Photos
     assert settings.read(backup).options.source == str(tmp_path / '.hidden')
 
 
@@ -429,26 +458,32 @@ def test_control_override_is_an_explicit_atomic_one_run_field(backup, monkeypatc
                                destination=str(tmp_path / 'Copies'))
     item = settings.create_backup(cfg, options)
     cfg = cfg.for_backup(item)
-    settings.save(cfg, replace(settings.read(item).options, enabled=True))
+    settings.save(cfg, replace(settings.read(item).options, enabled=True, keep_removed=False))
     cfg.logs.mkdir(parents=True)
     log = cfg.logs / 'backup-2026-11-15_20-00-00.log'
-    log.write_text('Folder brake: removals=3 mirror=10\n'
+    log.write_text('Folder brake: removals=3 mirror=10 limit=10\n'
                    'Backup finished: Sun Nov 15 20:00:00 AEDT 2026, exit code: 0\n')
     now = datetime(2026, 11, 15, 20)
+    assert 'permanently delete' in controls.preflight(cfg, now=now).confirm
+    assert controls.preflight(cfg, now=now).removal_limit == 10
     controls.kickstart(cfg, confirm_skip=True, allow_removals=True, now=now)
     request = settings.read_request(cfg, now.timestamp())
     assert request is not None and request.allow_removals
-    assert cfg.run_now.read_text().endswith('allow_removals=yes\nkeep_removed=yes\n')
+    assert cfg.run_now.read_text().endswith('allow_removals=yes\nkeep_removed=no\n')
     controls.kickstart(cfg, confirm_skip=True, now=now)
     assert 'allow_removals' not in cfg.run_now.read_text()
-    settings.save(cfg, replace(settings.read(cfg).options, keep_removed=False))
-    assert 'permanently delete' in controls.preflight(cfg, now=now).confirm
     with pytest.raises(PbmError, match='removal setting changed'):
         controls.kickstart(cfg, confirm_skip=True, allow_removals=True,
                            confirmed_keep_removed=True, now=now)
     assert 'allow_removals' not in cfg.run_now.read_text()
-    cfg.script.write_text(cfg.script.read_text().replace('KEEP_REMOVED_SETTING=yes\n', ''))
-    assert 'Old versions stay in Removed' in controls.preflight(cfg, now=now).confirm
+    # Settings that wouldn't stop now (keeping removed files, or never) ask nothing.
+    for keep, stop in ((True, 10), (False, None)):
+        settings.save(cfg, replace(settings.read(cfg).options, keep_removed=keep,
+                                   removal_stop=stop))
+        assert controls.preflight(cfg, now=now).removals is None
+        with pytest.raises(PbmError, match='warning changed'):
+            controls.kickstart(cfg, confirm_skip=True, allow_removals=True, now=now)
+    settings.save(cfg, replace(settings.read(cfg).options, removal_stop=10))
     log.write_text('Backup finished: Sun Nov 15 20:00:00 AEDT 2026, exit code: 0\n')
     with pytest.raises(PbmError, match='warning changed'):
         controls.kickstart(cfg, confirm_skip=True, allow_removals=True, now=now)
@@ -496,7 +531,7 @@ def test_source_chooser_rejects_network_and_resolved_overlap(tmp_path, monkeypat
 def test_folder_backup_tidies_its_own_old_logs(tmp_path):
     from test_backup_script import days, make_logs
     prepare(tmp_path)
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup'
     mains = make_logs(logs, days('2026-01-01', 40))
     old = make_logs(logs / 'b2', days('2026-01-01', 40))
     result, log = execute(tmp_path)

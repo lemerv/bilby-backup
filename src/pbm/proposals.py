@@ -154,5 +154,8 @@ def read(cfg: Config, backup: Backup) -> Proposal | None:
     if found is None:
         return None
     run, processed = found
-    source = identify(settings.destination(scoped, options), run.path, run.started, processed)
+    folder = settings.destination(scoped, options)
+    if folder is None:
+        return None
+    source = identify(folder, run.path, run.started, processed)
     return read_list(source) if source is not None else None

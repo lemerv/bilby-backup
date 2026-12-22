@@ -4,6 +4,7 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QSizePolicy, QToolBar,
                            QToolButton, QWidget)
 from pbm.gui import theme
+from pbm.gui.first_launch import NO_BACKUPS
 
 TABS = [("Dashboard", "dashboard"), ("Logs", "log"), ("History", "history"),
     ("Settings", "gear")]
@@ -74,8 +75,12 @@ def pane_bar(self) -> QWidget:
 
 
 def update_toolbar(self, snapshot) -> None:
+    # With no backups yet there's nothing to run or open.
     for key in ('photos', 'folder'):
-        self.toolbar_actions[key].setEnabled(True)
+        self.toolbar_actions[key].setEnabled(bool(snapshot.backups))
+    if not snapshot.backups:
+        self.toolbar_actions['run'].setEnabled(False)
+        self.toolbar_actions['run'].setToolTip(f"Run Backup Now: {NO_BACKUPS}")
     self.toolbar_actions['photos'].setText('Open Backup Folder' if
         snapshot.status.schedule.kind == 'folder' else 'Open Export Folder')
 

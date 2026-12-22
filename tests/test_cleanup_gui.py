@@ -1,6 +1,5 @@
 import os
 import plistlib
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,7 +15,7 @@ def supported_script(cfg):
     return config.load()
 
 
-def test_settings_switch_is_capability_gated_for_each_photos_backup(qapp):
+def test_settings_switch_is_shown_for_each_photos_backup(qapp):
     from pbm.gui.backup_options import BackupOptions
 
     cfg = supported_script(config.load())
@@ -35,9 +34,6 @@ def test_settings_switch_is_capability_gated_for_each_photos_backup(qapp):
             editor.worker.wait()
             assert settings.read(current).options.cleanup
             assert 'Clean up removed photos' in settings.read(current).options.summary()
-        editor.show_config(replace(cfg, cleanup_proposals=False))
-        editor.worker.wait()
-        assert editor.cleanup_group.isHidden()
         added.settings.write_text('kind=folder\n')
         editor.show_config(cfg.for_backup(added))
         editor.worker.wait()

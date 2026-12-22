@@ -10,16 +10,16 @@ Apple Photos → osxphotos → the export folder (by default in iCloud Drive, `#
 
 | What | Path |
 |------|------|
-| Script | `~/Library/Application Support/Photos Backup/osxphotos-backup.sh` (source: `src/pbm/backup_system/osxphotos-backup.sh`). Phase 6 until 2026-11-14: `~/Applications/Photos Backup.app/Contents/Resources/osxphotos-backup.sh`; before Phase 6: `~/.local/bin/osxphotos-backup.sh` |
-| The job | `~/Applications/Photos Backup.app/Contents/Library/LaunchAgents/local.photos-backup.job.plist`, label `local.photos-backup.job`, registered with `SMAppService` (built by `config.job_plist`). Until 2026-11-13 the label was `com.local.osxphotos-backup` ([The job's label](#the-jobs-label)). Before Phase 6: `~/Library/LaunchAgents/com.local.osxphotos-backup.plist` |
-| Export database | `~/.local/share/osxphotos/.osxphotos_export.db` (SQLite, WAL: `-wal` and `-shm` beside it) |
-| Success marker | `~/.local/share/osxphotos/last-successful-backup`, one line: since Phase 7 `YYYY-MM-DD HH:MM` (when the successful run started), before then `YYYY-MM-DD` |
-| Destination unavailable | `~/.local/share/osxphotos/destination-unavailable`, one line `YYYY-MM-DD`: the day the script last logged a missing export folder (Phase 7, the script's own). A folder backup's removal stop writes `YYYY-MM-DD brake` instead (Phase 11), so the two never silence each other |
-| Failed attempts | `~/.local/share/osxphotos/failed-attempts` (each added backup's in its own folder), one `YYYY-MM-DD HH:MM` line per finished failed run in the current period: when it started ([Retries after a failed run](#retries-after-a-failed-run-2026-11-17)) |
-| Run-again request | `~/.local/share/osxphotos/run-now`, one-off labelled `kind=run-again` and `requested=<unix seconds>`; consumed by the script |
-| Backup settings | `~/.local/share/osxphotos/backup-settings`, optional `key=value` file (Phase 5) |
-| Lock file | `~/.local/share/osxphotos/backup.lock` (empty, always there) |
-| Logs | `~/Library/Logs/osxphotos-backup/backup-YYYY-MM-DD_HH-MM-SS.log`, one per run |
+| Script | `~/Library/Application Support/Bilby Backup/bilby-backup.sh` (the code since 2026-12-21; this Mac still has `Application Support/Photos Backup/` until it moves to Bilby Backup) (source: `src/pbm/backup_system/osxphotos-backup.sh`). Phase 6 until 2026-11-14: `~/Applications/Photos Backup.app/Contents/Resources/osxphotos-backup.sh`; before Phase 6: `~/.local/bin/osxphotos-backup.sh` |
+| The job | `~/Applications/Bilby Backup.app/Contents/Library/LaunchAgents/io.github.lemerv.bilby-backup.job.plist`, label `io.github.lemerv.bilby-backup.job` (the code since 2026-12-21; this Mac still runs `local.photos-backup.job` from `~/Applications/Photos Backup.app` until it moves to Bilby Backup), registered with `SMAppService` (built by `config.job_plist`). Until 2026-11-13 the label was `com.local.osxphotos-backup` ([The job's label](#the-jobs-label)). Before Phase 6: `~/Library/LaunchAgents/com.local.osxphotos-backup.plist` |
+| Export database | `~/Library/Application Support/Bilby Backup/export.db` (SQLite, WAL: `-wal` and `-shm` beside it) |
+| Success marker | `~/Library/Application Support/Bilby Backup/last-successful-backup`, one line: since Phase 7 `YYYY-MM-DD HH:MM` (when the successful run started), before then `YYYY-MM-DD` |
+| Destination unavailable | `~/Library/Application Support/Bilby Backup/destination-unavailable`, one line `YYYY-MM-DD`: the day the script last logged a missing export folder (Phase 7, the script's own). A folder backup's removal stop writes `YYYY-MM-DD brake` instead (Phase 11), so the two never silence each other |
+| Failed attempts | `~/Library/Application Support/Bilby Backup/failed-attempts` (each added backup's in its own folder), one `YYYY-MM-DD HH:MM` line per finished failed run in the current period: when it started ([Retries after a failed run](#retries-after-a-failed-run-2026-11-17)) |
+| Run-again request | `~/Library/Application Support/Bilby Backup/run-now`, one-off labelled `kind=run-again` and `requested=<unix seconds>`; consumed by the script |
+| Backup settings | `~/Library/Application Support/Bilby Backup/backup-settings`, optional `key=value` file (Phase 5) |
+| Lock file | `~/Library/Application Support/Bilby Backup/backup.lock` (empty, always there) |
+| Logs | `~/Library/Logs/Bilby Backup/backup-YYYY-MM-DD_HH-MM-SS.log`, one per run |
 | launchd's own logs | `launchd.stdout.log`, `launchd.stderr.log` in the same folder |
 | Destination | The script's built-in `DEST`: `~/Library/Mobile Documents/com~apple~CloudDocs/# Pictures/iCloud Photos Export` (a literal `# ` in `# Pictures`). Since Phase 7 the settings' `destination=` replaces it |
 | osxphotos | `/opt/homebrew/bin/osxphotos`, version 0.78.0, on Homebrew Python 3.13 |
@@ -34,9 +34,9 @@ unchanged, including its export database and logs. The launcher, plist, label, i
 lockf and lock file are unchanged too. Added backups have IDs `b2`, `b3`, …, never reused;
 removed, deleted and incomplete creation folders reserve their IDs. IDs match `[a-z0-9]+`.
 
-Each added backup keeps these files under `~/.local/share/osxphotos/backups/<id>/`:
+Each added backup keeps these files under `~/Library/Application Support/Bilby Backup/backups/<id>/`:
 `backup-settings`, `last-successful-backup`, `destination-unavailable`, `run-now`, and
-`.osxphotos_export.db`. Its logs are under `~/Library/Logs/osxphotos-backup/<id>/`.
+`export.db`. Its logs are under `~/Library/Logs/Bilby Backup/<id>/`.
 The app names databases only; it never opens them or copies exports between folders.
 
 Settings add `name` (1–60 characters on one line, no control characters),
@@ -45,13 +45,24 @@ Missing keys preserve main's existing defaults. Settings remain parsed data, nev
 New and duplicated backups start off and get a fresh database of their own. Main cannot
 be removed.
 
+**Since first launch opens the New Backup screen (2026-12-22),** a new install's main
+backup holds only the one-line removed record (`removed=yes`), written once at first launch
+when main has no settings file and no marker, and the first backup is `b2`, Photos or
+folder, switched on. Why: main was always a Photos backup, so someone without a Photos
+library got a backup that failed every day with no explanation. The script needs no
+change: `read_settings` then `[ "$REMOVED" = yes ] && exit 0` skips main before any log,
+warning, marker, `destination-unavailable` or `failed-attempts`, and the pass's ordering
+skips it too (`test_main_as_a_removed_record_is_skipped_quietly_and_others_run`). The app
+lists that main nowhere (`config.backups`), like a deleted backup. A main with real
+settings (an existing install) carries on as before; nothing migrates.
+
 **Remove deletes the backup's own records (2026-12-15, approved write).**
 `service.delete_backup`, only while the job is idle (launchd and the `active` record) and
 under the exclusive `flock` on `backup.lock`: it replaces `backups/<id>/backup-settings`
 with the single line `removed=yes` (through a private sibling and `os.replace`), unlinks
 every other file in `backups/<id>/` (marker, absence day, run request, failed attempts and
 the export database with any `-wal`/`-shm`, by name, never opened), and removes
-`~/Library/Logs/osxphotos-backup/<id>/`. A subfolder there, or a logs folder that is a
+`~/Library/Logs/Bilby Backup/<id>/`. A subfolder there, or a logs folder that is a
 symbolic link, is left and reported. It never touches the destination, its mirror, its
 `Removed/` folders, `<export folder> Removed/` or the source. Settings are replaced first,
 so an interrupted delete leaves a removed backup the script skips; deleting again
@@ -109,7 +120,7 @@ unavailable day, retry output, history and missing-count baseline. Pass exit is 
 any export failed, otherwise 0; individual logs retain their actual result codes.
 
 During export (including the sidecar retry), the script atomically publishes
-`~/.local/share/osxphotos/active` with complete `backup=`, `pid=`, `log=` and `started=`
+`~/Library/Application Support/Bilby Backup/active` with complete `backup=`, `pid=`, `log=` and `started=`
 lines. `pid` is the script's PID (Bash's `$$`, shared by its turn subshell), and `started`
 is Unix seconds for that export. The record is removed at turn end, including signal
 cleanup; an interrupted pass's leftover is removed at the next start. The app trusts a
@@ -148,10 +159,7 @@ run: its own log with `Requested:`, history row and missing baseline; it writes 
 success marker on success (harmless while off, and correct if it's turned on later);
 a missing or wrong destination logs **Destination not available** on every request.
 An off backup's request that's expired or invalid isn't touched, since it never joins.
-The script declares `REQUESTS_RUN_WHILE_OFF=yes` (`Config.runs_while_off`); without it
-the app keeps Run Backup Now disabled for an off backup ("Install the update…"), since
-an older script would leave the request unrun, and `controls.preflight` re-reads the
-installed script before writing a request. The Dashboard says the backup is off and
+The Dashboard says the backup is off and
 runs only when you press Run Backup Now; an off backup that has never succeeded asks
 first with the same first-export warning as turning it on (`text.FIRST_EXPORT`), Cancel
 being the default. While another backup runs, the request shows **Waiting**, as now.
@@ -289,7 +297,7 @@ So the script's own exit code already accounts for missing files and errors. The
 - Not counted: a stopped run (`Backup stopped`, Phase 10), a run killed before its `Backup finished` line, an unavailable destination or source, a folder removal stop (exit 0) and a success. A success already ends the period's runs; the file is left as it is, and a new period counts afresh, since only lines from the current period count.
 - A failure that would have gone away by itself (a network blip while downloading from iCloud) now waits for the next period after its retries; Run Backup Now retries at once.
 
-**What the app shows:** `config` reads `FAILED_RETRIES` from the installed script (`Config.failed_retries`; `None` for an older script, whose wording is unchanged) and names the file (`Config.failed_attempts`). `marker.failures` counts this period's attempts exactly as the script does (shared cases in `tests/test_marker.py`, run through both). A failed backup's status adds "The next check tries again." (no attempt this period), "Attempt n of 4 this period; the next check tries again." or "It has failed n times this period, so it won't try again until the next period. Run Backup Now tries once more." No time is given for the next check, since launchd doesn't expose one.
+**What the app shows:** `config` reads `FAILED_RETRIES` from the installed script (`Config.failed_retries`; `None` if the script can't be read) and names the file (`Config.failed_attempts`). `marker.failures` counts this period's attempts exactly as the script does (shared cases in `tests/test_marker.py`, run through both). A failed backup's status adds "The next check tries again." (no attempt this period), "Attempt n of 4 this period; the next check tries again." or "It has failed n times this period, so it won't try again until the next period. Run Backup Now tries once more." No time is given for the next check, since launchd doesn't expose one.
 
 ### Explicit Run Backup Now requests (2026-11-14)
 
@@ -334,9 +342,9 @@ Dashboard and History use each log's settings line, never today's file, to descr
 
 Filename template, date layout and export database are shown read-only because changing them can cause a full re-export. Since Phase 7 the schedule and the export folder are edited in Settings ([Destination and schedule](#destination-and-schedule-phase-7)); the job's 15-minute interval stays read-only.
 
-**Phase 9's keys** (2026-11-15) default to the behaviour before them, so an existing backup is unchanged until a setting changes. The app writes them only for a script that declares `REPORT_EXTENSION=` (`Config.reads_selection`); with an older script those controls are disabled. `album=` lines are rewritten together at the end of the file on each save. There's no `folder=` key: osxphotos applies `--album` and then `--folder` (`photoquery.py`), so with both a photo would have to match both, never either.
+**Phase 9's keys** (2026-11-15) default to the behaviour before them, so an existing backup is unchanged until a setting changes. `album=` lines are rewritten together at the end of the file on each save. There's no `folder=` key: osxphotos applies `--album` and then `--folder` (`photoquery.py`), so with both a photo would have to match both, never either.
 
-**Only keys the installed script reads are written** (Phase 7, `settings.written_keys`): with a Phase 5 script (no `UNAVAILABLE_FILE=` line, `Config.reads_schedule` false) a save writes only the two Phase 5 keys and leaves any other lines as they are, so that script never logs new keys as ignored on every run. The schedule and export folder controls are disabled until the script that reads them is installed.
+**A save writes every key the script reads** (`settings.written_keys`) and leaves other lines as they are. Until 2026-12-21 it wrote only the keys an older installed script read; Bilby Backup has no checks for older scripts.
 
 ## Log format
 
@@ -512,6 +520,14 @@ So don't register between the two refusals; elapsed time alone is not the signal
 
 Verified end to end 2026-11-14 (version 0.2.0, changing `Info.plist`): two refusals, a new record, Fix Backup Job… (launchd's `BTM uuid` changed, `needs LWCR update` gone), and the next start passed.
 
+**Updating a released app (Phase 14 step 8, 2026-12-22).** Tried in a second, standard user account on this Mac, not signed into iCloud (so iCloud Drive wasn't tested), backing up its own few photos to a local folder. Releases 0.2.2 and 0.2.3 were built by GitHub's release workflow (ad hoc signed) and downloaded in Safari from the draft releases.
+
+- **Every download is quarantined:** each new version needed Privacy & Security › Open Anyway again.
+- **The job:** after installing 0.2.3 over 0.2.2, one Run Backup Now was refused, then Fix Backup Job… appeared and worked; the next run finished (`runs = 1`, `last exit code = 0`, `job state = exited`). Only one start was clicked, so the second refusal was most likely launchd's own interval start (as seen once on 2026-11-14), not verified.
+- **Photos access is lost on each update** (0.2.3 → 0.2.4, 2026-12-22): Run Backup Now after the update brought macOS's Photos request again. The scheduled run would have asked with nobody there. Decided (user, 2026-12-22): rather than a release certificate, the app asks up front once an update is finished (`setup.ask_for_access`: `--photos request`, then a look inside the export folder).
+- **0.2.4: the reconnect is automatic** and worked without a click: the note appeared and went away by itself.
+- **0.2.5: asking up front works** (0.2.4 → 0.2.5, 2026-12-22): after the automatic reconnect, macOS's Photos request appeared; once allowed, Run Backup Now ran without asking again. So the access granted to the window covers the scheduled backup, and releases stay ad hoc signed, with no certificate.
+
 **Developer ID, if chosen later:** enrol (US$99 a year), make a Developer ID Application certificate, sign with it instead of the local one. Expected, from the constraints above: one last refused start and Fix (the signer changes), macOS asking again for Photos and iCloud Drive (the app's designated requirement changes), and no refused starts after rebuilds from then on. Not verified: what happens to new builds if the membership lapses.
 
 
@@ -542,8 +558,7 @@ Found 2026-11-15, with osxphotos 0.78.0, in Terminal.app (VS Code has no Photos 
 ## Clean-up proposals (Phase 13)
 
 The **Clean up removed photos** switch is off by default for each Photos
-backup. The installed script declares support with `CLEANUP_PROPOSALS=yes`.
-When enabled, it gives osxphotos the
+backup. When enabled, it gives osxphotos the
 [tested clean-up command](#whats-included-reports-and-clean-up-phase-9) and
 `--cleanup-command-error continue`. The command appends paths separated by
 NUL to `backup-<time>.cleanup.partial` beside that backup's log. The script
@@ -622,10 +637,13 @@ Cancel as default. The question names the backup and any other backups that may 
 (requested, or enabled and due); the active protocol does not expose the pass's frozen
 membership or exact remaining order, so these are explicitly candidates. Stop ends the
 whole pass. Remaining backups wait for the next background check or Run Backup Now, and
-requests not yet handled stay on disk with their original expiry.
+requests not yet handled stay on disk with their original expiry. Such a backup still shows
+**Waiting**; while nothing runs, Run Backup Now is enabled for it and writes a fresh request
+and starts the job (before 2026-12-22 the button stayed disabled, so it was stuck). The
+question says: "Backups waiting behind it don't start until the next background check, or
+until you press Run Backup Now."
 
-`controls.stop` alone sends SIGTERM. Its read-only preflight requires the currently
-installed script's `STOP_AND_PAUSE=yes`, launchd loaded/running with a PID, a valid live
+`controls.stop` alone sends SIGTERM. Its read-only preflight requires launchd loaded/running with a PID, a valid live
 active record for this backup, and bounded `ps -ww -p PID -o lstart= -o command=` output.
 The command must be exactly `/bin/bash <installed script>` (optionally `--` before the
 script), and the process must have started no later than the record (one second of
@@ -776,8 +794,14 @@ record why macOS's own copier was rejected. See [Implemented behavior](#implemen
 - **A fixed skip list, not a setting:** `.DS_Store`, `.Spotlight-V100`,
   `.fseventsd`, `.Trashes`, `.TemporaryItems`, `.DocumentRevisions-V100`.
   Everything else is copied, hidden files included.
-- **Removal stop:** more than 10% of the mirror's files deleted from the source, or
-  an empty source with a nonempty mirror, stops the run with nothing changed. It's
+- **Removal stop (an exact mirror only, since 2026-12-22):** with **Keep deleted
+  and replaced files** off, more than the chosen share of the mirror's files deleted
+  from the source (`removal_stop`, 5–95% in steps of 5, default 10), or an empty
+  source with a nonempty mirror, stops the run with nothing changed. With
+  `removal_stop=never` it never stops, not even for an empty source. With the
+  switch on it never stops: deleted files go into Removed, so nothing is lost and
+  asking only interrupted (user, 2026-12-22, after one deleted file in a small test
+  backup stopped a run). It's
   a warning, not a failure, and writes no marker. Edits never count, and a first
   copy never trips it. Run Backup Now can allow removals for one run. The stop is
   logged at most once a day (2026-11-16): checking every 15 minutes added about 96
@@ -803,8 +827,9 @@ files together. The switch appears only in a folder backup's Settings and
 saves immediately. New and duplicated backups start with retention on.
 Turning it off requires confirmation with Cancel as the default. A mistaken
 deletion or ransomware in the source can then propagate to the mirror, and
-existing archives stay available in Removed. The 10% removal stop and its
-one-run override still apply.
+existing archives stay available in Removed. The removal stop and its one-run
+override apply only in this mode; its share is a menu under the switch (5% to 95%, or Never), shown
+only while the switch is off (2026-12-22).
 
 ### Why Homebrew rsync (findings, 2026-11-15)
 
@@ -873,11 +898,9 @@ PIDs sanitized; `check_*.txt` are the probe scripts).
 Only added backups may have `kind=folder`; main remains Photos. Missing `kind`
 means Photos. `source=` and `source_uuid=` are parsed as data. The external
 source UUID is recorded when saved and checked against the device holding the
-resolved source before each run. `FOLDER_BACKUPS=yes` gates the app's folder
-controls, saves and requests; the copier is `/opt/homebrew/bin/rsync` (GNU 3.5.2
-tested). `KEEP_REMOVED_SETTING=yes` gates the retention switch and persistence
-of the folder-only `keep_removed=yes|no` key. The default is yes when the key
-is missing or unrecognized. Older installed scripts keep old versions.
+resolved source before each run. The copier is `/opt/homebrew/bin/rsync` (GNU 3.5.2
+tested). The folder-only `keep_removed=yes|no` key defaults to yes when it's
+missing or unrecognized.
 
 The selected destination contains `<source basename>/`. With retention on,
 rsync archives deleted and replaced files under sibling `Removed/YYYY-MM-DD HH-MM/`.
@@ -927,8 +950,9 @@ Counts use metadata only and have a deadline. Root symlinks are resolved;
 directory symlinks within the source are copied as links, never traversed.
 
 An otherwise identical dry run counts deleted files, excluding directories and
-replacements. More than 10% of existing mirror files, or an empty source with a
-nonempty mirror, logs `Folder brake: removals=N mirror=M`, finishes as Warning,
+replacements. In an exact mirror (`keep_removed=no`), more than `removal_stop`
+percent of existing mirror files (default 10), or an empty source with a nonempty
+mirror, logs `Folder brake: removals=N mirror=M limit=P`, finishes as Warning,
 and copies nothing without updating the marker. A fresh valid request containing
 `allow_removals=yes` overrides this for one run. The app writes it only after
 **Allow Removals and Run Once**, with Cancel as default; **Run Backup** simply

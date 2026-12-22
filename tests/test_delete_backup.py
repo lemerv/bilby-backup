@@ -10,8 +10,7 @@ from pbm.core import PbmError
 
 
 def supported():
-    return replace(config.load(), reads_backups=True, reads_schedule=True, reads_settings=True,
-                   folder_backups=True)
+    return config.load()
 
 
 @pytest.fixture
@@ -25,8 +24,8 @@ def made(isolated):
     b = settings.create_backup(cfg, settings.Options(name='USB', destination=str(dest)))
     state = b.settings.parent
     for name in ('last-successful-backup', 'destination-unavailable', 'failed-attempts',
-                 'run-now', '.osxphotos_export.db', '.osxphotos_export.db-wal',
-                 '.osxphotos_export.db-shm'):
+                 'run-now', 'export.db', 'export.db-wal',
+                 'export.db-shm'):
         (state / name).write_bytes(b'x')
     b.logs.mkdir(parents=True)
     (b.logs / 'backup-2026-12-01_02-00-00.log').write_text('log')
@@ -90,7 +89,7 @@ def test_refuses_a_live_active_record(made):
                           f'log={b.logs}/backup-2026-12-01_02-00-00.log\nstarted={int(time.time())}\n')
     with pytest.raises(PbmError, match='A backup is running'):
         service.delete_backup(cfg, b)
-    assert (b.settings.parent / '.osxphotos_export.db').exists()
+    assert (b.settings.parent / 'export.db').exists()
 
 
 def test_needs_the_lock(made):

@@ -83,6 +83,8 @@ def test_summary_wrapper_and_delimiters_in_names():
     ('', True, 'updated 2, moved to Removed 5'),
     (', keep_removed=yes', True, 'updated 2, moved to Removed 5'),
     (', keep_removed=no', False, 'overwritten 2, deleted 3'),
+    (', keep_removed=no, removal_stop=25', False, 'overwritten 2, deleted 3'),
+    (', keep_removed=no, removal_stop=never', False, 'overwritten 2, deleted 3'),
 ])
 def test_folder_retention_is_from_the_logs_settings_line(tmp_path, setting, keeps, evidence):
     header = SETTINGS.replace(', destination=', setting + ', paused_until=resume, destination=')

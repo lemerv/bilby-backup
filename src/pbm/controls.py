@@ -14,8 +14,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from pbm import active, launchd, logs, marker, settings
-from pbm.config import (BASH, OPEN, PS, Backup, Config, backups, read_folder_backups,
-                        read_run_again, read_run_while_off, read_stop_pause, script_declares)
+from pbm.config import BASH, OPEN, PS, Backup, Config, backups
 from pbm.core import PbmError, run
 from pbm.settings import Options
 from pbm.text import FIRST_COPY, FIRST_EXPORT, folder_retention_text
@@ -40,6 +39,9 @@ def reveal(path: Path, runner: Callable = run) -> None:
 
 
 def open_folder(path: Path, runner: Callable = run) -> None:
+    if not path.is_absolute():   # Path(""): no export folder chosen yet (Phase 14)
+        raise PbmError("No export folder is chosen yet. Choose one in Settings › Backup "
+                       "options.")
     if not path.is_dir():
         raise PbmError(f"The folder isn't there: {path}")
     open_in_finder([str(path)], runner)
@@ -63,15 +65,15 @@ class Check:
     message: str                   # why not; or what will happen
     confirm: Optional[str] = None  # to ask before going ahead (this period's marker)
     queued: bool = False
-    run_again: bool = False        # installed script understands the explicit request
     first_export: bool = False     # an off backup's first export: confirm asks first
     removals: int | None = None    # the latest folder brake; never an implicit override
+    removal_limit: int | None = None   # its percent, when the log records it
     folder: bool = False
     keep_removed: bool = True
 
 
 def check(agent: launchd.AgentState, mark: marker.Marker, now: Optional[datetime] = None,
-          options: Options = Options(), run_again: bool = False) -> Check:
+          options: Options = Options()) -> Check:
     if agent.loaded is None:
         return Check(False, "Couldn't ask launchd whether a backup is running "
                             f"({agent.error or 'no answer'}). Try again in a moment.")
@@ -85,23 +87,15 @@ def check(agent: launchd.AgentState, mark: marker.Marker, now: Optional[datetime
         pid = f" (pid {agent.pid})" if agent.pid else ""
         return Check(False, f"A backup is running now{pid}. Wait for it to finish.")
     if mark.covers(settings.period_start(now or datetime.now(), options)):
-        if run_again:
-            return Check(True, "The backup will run again.",
-                         confirm="This period's backup has already succeeded "
-                                 f"({options.schedule().lower()}). " + (
-                                     'It will copy changed files and preview removals again.'
-                                     if options.kind == 'folder' else
-                                     "It will back up again, exporting only new or changed photos. "
-                                     "This takes about 8½ minutes when nothing is new."),
-                         run_again=True)
-        return Check(True, "launchd will start the backup script, which will stop at once.",
+        return Check(True, "The backup will run again.",
                      confirm="This period's backup has already succeeded "
-                             f"({options.schedule().lower()}), so the script will stop at "
-                             "once: it won't export anything or write a log. launchd will "
-                             "still count a run, with exit code 0.\n\n"
-                             "Installing the update lets Run Backup Now run again.")
+                             f"({options.schedule().lower()}). " + (
+                                 'It will copy changed files and preview removals again.'
+                                 if options.kind == 'folder' else
+                                 "It will back up again, exporting only new or changed photos. "
+                                 "This takes about 8½ minutes when nothing is new."))
     return Check(True, "launchd will start the backup now, as it does every interval. It runs "
-                       "in the background, and the Dashboard follows it.", run_again=run_again)
+                       "in the background, and the Dashboard follows it.")
 
 
 def preflight(cfg: Config, runner: Callable = run, now: Optional[datetime] = None,
@@ -112,37 +106,25 @@ def preflight(cfg: Config, runner: Callable = run, now: Optional[datetime] = Non
     document = settings.read(cfg)
     if document.error:
         return Check(False, document.error)
-    if document.options.kind == 'folder':
-        if not read_folder_backups(cfg.script):
-            return Check(False, 'Install the folder-backup update before running this backup.')
-        support = script_declares(cfg.script, 'KEEP_REMOVED_SETTING')
-        cfg = replace(cfg, folder_backups=True, keeps_removed_setting=support)
     options = settings.effective(cfg, document.options)
     agent = launchd.read(cfg.launchctl, cfg.target, runner)
     queued = False
     off = False
-    if cfg.reads_backups:
-        if options.removed:
-            return Check(False, "This backup has been removed.")
-        if not options.enabled:
-            # Phase 9c: an off backup runs once for its request, if the
-            # installed script does that; an older one would drop the request.
-            if not read_run_while_off(cfg.script):
-                return Check(False, "This backup is switched off. Turn it on first, or "
-                                    "install the update to run it with Run Backup Now while "
-                                    "it's off.")
-            off = True
-        record = active.read(cfg, agent.running, now.timestamp() if now else None)
-        if agent.running:
-            if record is not None and record.backup == cfg.backup_id:
-                return Check(False, "This backup is running now. Wait for it to finish.")
-            if settings.read_request(cfg, now.timestamp() if now else None,
-                                     record.started if record else None):
-                return Check(False, "This backup is already queued.")
-            queued = True
+    if options.removed:
+        return Check(False, "This backup has been removed.")
+    if not options.enabled:
+        off = True   # Phase 9c: an off backup runs once for its request
+    record = active.read(cfg, agent.running, now.timestamp() if now else None)
+    if agent.running:
+        if record is not None and record.backup == cfg.backup_id:
+            return Check(False, "This backup is running now. Wait for it to finish.")
+        if settings.read_request(cfg, now.timestamp() if now else None,
+                                 record.started if record else None):
+            return Check(False, "This backup is already queued.")
+        queued = True
     deciding_agent = replace(agent, state="not running", pid=None) if queued else agent
     mark = marker.read(cfg.marker)
-    verdict = check(deciding_agent, mark, now, options, read_run_again(cfg.script))
+    verdict = check(deciding_agent, mark, now, options)
     if off and verdict.allowed:
         verdict = replace(verdict, message="This backup is off, so it runs this once, not on "
                                            "its schedule. " + verdict.message)
@@ -158,12 +140,15 @@ def preflight(cfg: Config, runner: Callable = run, now: Optional[datetime] = Non
     if options.kind == 'folder' and verdict.allowed:
         runs = logs.find_runs(cfg.logs)
         scanned = logs.scan(runs[-1].path) if runs else None
-        if scanned is not None and scanned.state.brake is not None:
+        # Not when the settings now wouldn't stop (keep_removed, or never):
+        # the next run just copies, so there's nothing to ask.
+        stops = not options.keep_removed and options.removal_stop is not None
+        if scanned is not None and scanned.state.brake is not None and stops:
             count = scanned.state.brake
             effect = ('Old versions stay in Removed.' if options.keep_removed else
                       'Allowing removals will permanently delete these files from the backup. '
                       'Edited files will be overwritten.')
-            verdict = replace(verdict, removals=count,
+            verdict = replace(verdict, removals=count, removal_limit=scanned.state.brake_limit,
                               confirm=f'The last preview would remove {count:,} files. '
                               'Run normally to check again, or explicitly allow removals once. '
                               + effect)
@@ -206,7 +191,7 @@ def kickstart(cfg: Config, backup: Optional[Backup] = None,
         fd, temporary = tempfile.mkstemp(prefix=f".{cfg.run_now.name}.", dir=cfg.run_now.parent)
         with os.fdopen(fd, "wb") as request:
             seconds = int(now.timestamp() if now is not None else time.time())
-            target = f"backup={cfg.backup_id}\n" if cfg.reads_backups else ""
+            target = f"backup={cfg.backup_id}\n"
             if allow_removals:
                 # The script honours the override only in the mode confirmed here.
                 kept = 'yes' if verdict.keep_removed else 'no'
@@ -243,6 +228,24 @@ def kickstart(cfg: Config, backup: Optional[Backup] = None,
     return output
 
 
+def start_check(cfg: Config, runner: Callable = run, refused_only: bool = False) -> str:
+    # Finishing an update (Phase 14, automatic since 2026-12-22): asks launchd
+    # to start the job now, as its schedule would, without a Run Backup Now
+    # request, so the script's own rules decide (a backup already done this
+    # period isn't run again). After an update macOS refuses that start, and
+    # makes a record for the new build only after a second refusal in a row
+    # (docs/backup-system.md, The rebuild problem). refused_only: only while
+    # launchd shows the first refusal, when nothing can start. Returns what
+    # launchctl printed.
+    agent = launchd.read(cfg.launchctl, cfg.target, runner)
+    if not agent.loaded or agent.running or (refused_only and not agent.refused_codesigning):
+        raise PbmError("The backup's job isn't waiting to be started, so it wasn't asked.")
+    done = runner(kickstart_command(cfg), KICKSTART_TIMEOUT,
+                  "launchctl didn't answer in 15 seconds. Wait a minute, then try again.",
+                  capture_output=True, text=True)
+    return ((getattr(done, "stdout", "") or "") + (getattr(done, "stderr", "") or "")).strip()
+
+
 # --- Stop ---------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -256,8 +259,6 @@ class StopCheck:
 def stop_preflight(cfg: Config, runner: Callable = run,
                    now: Optional[datetime] = None) -> StopCheck:
     """Read-only evidence for the confirmation; stop rechecks it after the dialog."""
-    if not read_stop_pause(cfg.script):
-        raise PbmError("Install the update first to use Stop and Pause.")
     when = now or datetime.now()
     agent = launchd.read(cfg.launchctl, cfg.target, runner)
     if agent.loaded is not True or agent.running is not True or agent.pid is None:

@@ -21,7 +21,9 @@ LAYERS = {
                "place_icons", "proposals"},
     MODEL: {"status", "history"},
     ACTIONS: {"controls", "service"},
-    FRONT_ENDS: {"gui", "__main__", "install_app", ""},
+    # setup sits with install_app, whose script install it took over (Phase 14).
+    FRONT_ENDS: {"gui", "__main__", "install_app", "build_app", "build_dmg", "self_test",
+                 "setup", ""},
 }
 # Packages: every module inside takes the package's layer.
 PACKAGES = {"gui": FRONT_ENDS}

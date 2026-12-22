@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QVBoxLayout, QWi
 from pbm import service
 from pbm.config import Backup, Config
 from pbm.gui.tasks import Background, Task
-from pbm.gui.widgets import ElidedLabel, Inset, message, muted, named, section
+from pbm.gui.widgets import ElidedLabel, Inset, message, muted, named, section, Popup
 
 DELETE = 'Remove and Delete Records'
 DELETE_RECORDS = 'Delete Records'
@@ -35,7 +35,7 @@ def confirm_delete(parent: QWidget, name: str, kind: str, destination: str,
                    removed: bool = False) -> bool:
     # `removed`: already removed (App Settings' list), so only its records go.
     title = f'Delete {name}’s records?' if removed else f'Remove {name} and delete its records?'
-    box = QMessageBox(QMessageBox.Icon.Warning, 'Remove this backup?', title,
+    box = Popup(QMessageBox.Icon.Warning, 'Remove this backup?', title,
                       QMessageBox.StandardButton.Cancel, parent)
     box.setInformativeText(delete_text(name, kind, destination, removed))
     go = named(box.addButton(DELETE_RECORDS if removed else DELETE,

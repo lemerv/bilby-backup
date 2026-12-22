@@ -4,6 +4,7 @@ No library, real agent, destination or export database is ever used.
 """
 
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -68,7 +69,7 @@ def run_script(tmp_path, raw=None, summary=SUMMARY, code=0, marker=None,
     # `passes`: [(output, exit code), …] for osxphotos's calls; by default one
     # call printing `summary` and exiting `code`.
     home = tmp_path / "home"
-    state = home / ".local/share/osxphotos"
+    state = home / "Library/Application Support/Bilby Backup"
     state.mkdir(parents=True, exist_ok=True)
     if request is not None:
         request_file = state / "run-now"
@@ -80,6 +81,12 @@ def run_script(tmp_path, raw=None, summary=SUMMARY, code=0, marker=None,
             request_file.write_text(request)
     if raw is not None:
         (state / "backup-settings").write_bytes(raw)
+    if dest and not re.search(rb"^destination=", raw or b"", re.MULTILINE):
+        # The script has no built-in export folder (Phase 14): the main
+        # backup's settings name it, as the migration writes on this Mac.
+        with (state / "backup-settings").open("ab") as settings:
+            start = b"\n" if raw and not raw.endswith(b"\n") else b""
+            settings.write(start + f"destination={home / DEST}\n".encode())
     if marker:
         (state / "last-successful-backup").write_text(marker)
     if dest:
@@ -94,7 +101,8 @@ def run_script(tmp_path, raw=None, summary=SUMMARY, code=0, marker=None,
         # answers; a folder inside a volume is "Could not find disk", exit 1.
         stubs['diskutil'] = ('#!/bin/bash\n'
                              'case "$3" in disk[0-9]*) ;; *) exit 1 ;; esac\n'
-                             '/bin/cat "$HOME/.local/share/osxphotos/volume.plist"\n')
+                             '/bin/cat "$HOME/Library/Application Support/Bilby Backup/'
+                             'volume.plist"\n')
     if dataless:
         stubs["stat"] = DATALESS_STAT_STUB
     if temporaries is not None:
@@ -151,9 +159,9 @@ def run_script(tmp_path, raw=None, summary=SUMMARY, code=0, marker=None,
     else:
         result = subprocess.run(command, env=env, cwd=tmp_path,
                                 capture_output=True, text=True, timeout=timeout)
-    logs = sorted((home / "Library/Logs/osxphotos-backup").glob("backup-*.log"))
+    logs = sorted((home / "Library/Logs/Bilby Backup").glob("backup-*.log"))
     text = logs[-1].read_text() if logs else ""
-    assert not (state / ".osxphotos_export.db").exists()
+    assert not (state / "export.db").exists()
     assert not (tmp_path / "PWNED").exists()
     args = stub / "args.1"
     for arg_file in stub.glob("args.*"):
@@ -166,11 +174,17 @@ def test_script_and_python_parse_the_same_settings(tmp_path, raw, expected, warn
     result, text, args, state = run_script(tmp_path, raw)
     assert result.returncode == 0, result.stderr
     line = f"Settings: {expected.describe()}"
+    # Settings whose destination= lines are all bad name no export folder (the
+    # helper adds one only when there's no such line): logged, nothing run.
+    unset = expected.destination is None and re.search(rb"^destination=", raw or b"", re.M)
     if expected.destination is None:
-        line += f", destination={tmp_path / 'home' / DEST}"
+        line += ", destination=" + ("" if unset else str(tmp_path / 'home' / DEST))
     chosen = "".join(f"Album: {name}\n" for name in expected.albums)
     assert line + "\n" + chosen in text
     assert text.count("WARNING: Ignoring backup setting on line") == warnings
+    if unset:
+        assert not args and NO_FOLDER in text
+        return
     if expected.destination is not None:
         # Not a real folder in the test: logged as unavailable, nothing run.
         assert not args and f"Destination not available: {expected.destination}\n" in text
@@ -216,12 +230,14 @@ def test_last_summary_wins(tmp_path):
 
 
 def test_unreadable_settings_use_defaults_with_a_warning(tmp_path):
-    path = tmp_path / "home/.local/share/osxphotos/backup-settings"
+    path = tmp_path / "home/Library/Application Support/Bilby Backup/backup-settings"
     path.mkdir(parents=True)
-    result, text, args, _ = run_script(tmp_path)
+    result, text, args, _ = run_script(tmp_path, dest=False)
     assert result.returncode == 0
     assert "WARNING: Backup settings could not be read; using defaults" in text
-    assert settings_line(tmp_path) in text and "--not-shared" in args
+    # The defaults name no export folder (Phase 14), so nothing runs.
+    assert settings_line(tmp_path).replace(str(tmp_path / "home" / DEST), "") in text
+    assert not args and NO_FOLDER in text
 
 
 # --- Phase 7: the schedule --------------------------------------------------------
@@ -300,7 +316,7 @@ def test_first_attempt_and_three_retries_then_quiet_until_next_period(tmp_path):
 
 
 def test_run_backup_now_runs_after_retries_are_used_up_and_counts(tmp_path):
-    state = tmp_path / "home/.local/share/osxphotos"
+    state = tmp_path / "home/Library/Application Support/Bilby Backup"
     state.mkdir(parents=True)
     used = [f"{REQUEST_NOW[:11]}0{n}:00" for n in range(1, 5)]
     (state / "failed-attempts").write_text("\n".join(used) + "\n")
@@ -312,7 +328,7 @@ def test_run_backup_now_runs_after_retries_are_used_up_and_counts(tmp_path):
 
 @pytest.mark.parametrize("content, count", FAILURE_CASES)
 def test_only_whole_well_formed_lines_from_this_period_count(tmp_path, content, count):
-    state = tmp_path / "home/.local/share/osxphotos"
+    state = tmp_path / "home/Library/Application Support/Bilby Backup"
     state.mkdir(parents=True)
     (state / "failed-attempts").write_text(content)
     assert FAILURE_PERIOD == datetime(2026, 11, 17, 9)
@@ -321,7 +337,7 @@ def test_only_whole_well_formed_lines_from_this_period_count(tmp_path, content, 
 
 
 def test_success_leaves_failed_attempts_alone_and_skips_the_period(tmp_path):
-    state = tmp_path / "home/.local/share/osxphotos"
+    state = tmp_path / "home/Library/Application Support/Bilby Backup"
     state.mkdir(parents=True)
     (state / "failed-attempts").write_text("2026-11-17 09:00\n")
     result, _, args, _ = run_script(tmp_path, schedule("daily", "sun", 9), now="2026-11-17 09:15")
@@ -331,7 +347,7 @@ def test_success_leaves_failed_attempts_alone_and_skips_the_period(tmp_path):
 
 
 def test_failed_attempts_symlink_is_replaced_not_followed(tmp_path):
-    state = tmp_path / "home/.local/share/osxphotos"
+    state = tmp_path / "home/Library/Application Support/Bilby Backup"
     state.mkdir(parents=True)
     target = tmp_path / "elsewhere"
     target.write_text("2026-11-17 09:00\n" * 4)
@@ -369,7 +385,7 @@ def test_destination_setting_is_exported_to_as_data(tmp_path):
 
 def test_a_bad_destination_setting_is_ignored(tmp_path):
     result, text, args, _ = run_script(tmp_path, b"destination=relative/x\n")
-    assert args[1] == str(tmp_path / "home" / DEST)
+    assert not args and NO_FOLDER in text                  # no built-in folder to fall back on
     assert "WARNING: Ignoring backup setting on line 1" in text
 
 
@@ -382,7 +398,7 @@ def test_unavailable_destination_logs_once_a_day_and_writes_no_marker(tmp_path):
     assert ", destination=/Volumes/Not Plugged In\n" in text
     assert not (state / "last-successful-backup").exists()
     assert (state / "destination-unavailable").read_text() == "2026-11-13\n"
-    logs = tmp_path / "home/Library/Logs/osxphotos-backup"
+    logs = tmp_path / "home/Library/Logs/Bilby Backup"
     assert len(list(logs.glob("backup-*.log"))) == 1
     run_script(tmp_path, raw, now="2026-11-13 10:15")
     assert len(list(logs.glob("backup-*.log"))) == 1          # quiet for the rest of the day
@@ -390,9 +406,18 @@ def test_unavailable_destination_logs_once_a_day_and_writes_no_marker(tmp_path):
     assert len(list(logs.glob("backup-*.log"))) == 2          # once more the next day
 
 
-def test_default_destination_missing_is_unavailable_too(tmp_path):
-    result, text, args, _ = run_script(tmp_path, dest=False, now="2026-11-13 10:00")
-    assert not args and f"Destination not available: {tmp_path / 'home' / DEST}\n" in text
+NO_FOLDER = "Destination not available: no export folder is set (choose one in Settings)\n"
+
+
+def test_no_export_folder_is_logged_once_a_day_and_nothing_runs(tmp_path):
+    # No built-in export folder (Phase 14): settings without destination=.
+    result, text, args, state = run_script(tmp_path, dest=False, now="2026-11-13 10:00")
+    assert result.returncode == 0 and not args and NO_FOLDER in text
+    assert ", destination=\n" in text and text.rstrip().endswith("exit code: 0")
+    assert not (state / "last-successful-backup").exists()
+    logs = tmp_path / "home/Library/Logs/Bilby Backup"
+    run_script(tmp_path, dest=False, now="2026-11-13 10:15")
+    assert len(list(logs.glob("backup-*.log"))) == 1          # quiet for the rest of the day
 
 
 # --- evicted sidecars: download, then retry once ----------------------------------
@@ -599,7 +624,7 @@ def test_fresh_request_runs_and_is_consumed(tmp_path, mark, extra):
     assert not (state / "run-now").exists()
     # A following scheduled check still skips, without creating another log.
     run_script(tmp_path, now="2026-11-14 10:15")
-    assert len(list((tmp_path / "home/Library/Logs/osxphotos-backup").glob("backup-*.log"))) == 1
+    assert len(list((tmp_path / "home/Library/Logs/Bilby Backup").glob("backup-*.log"))) == 1
 
 
 @pytest.mark.parametrize("raw_request, symlink", [
@@ -640,7 +665,7 @@ def test_manual_unavailable_destination_logs_again_without_a_marker(tmp_path):
     assert "Destination not available:" in text and "Requested:" in text
     assert not (state / "last-successful-backup").exists()
     assert not (state / "run-now").exists()
-    assert len(list((tmp_path / "home/Library/Logs/osxphotos-backup").glob("backup-*.log"))) == 2
+    assert len(list((tmp_path / "home/Library/Logs/Bilby Backup").glob("backup-*.log"))) == 2
 
 
 def test_failed_manual_export_does_not_write_a_marker(tmp_path):
@@ -718,7 +743,7 @@ WRITE_REPORT = 'for a in "$@"; do [ "$prev" = --report ] && printf "a,b\\n" > "$
 
 def test_report_sits_beside_the_log_compressed(tmp_path):
     result, text, args, state = run_script(tmp_path, hook=WRITE_REPORT)
-    logs = sorted((tmp_path / "home/Library/Logs/osxphotos-backup").glob("backup-*.log"))
+    logs = sorted((tmp_path / "home/Library/Logs/Bilby Backup").glob("backup-*.log"))
     report = Path(args[args.index("--report") + 1])
     assert report == logs[-1].with_suffix(".csv")
     assert "--append" not in args
@@ -729,7 +754,7 @@ def test_report_sits_beside_the_log_compressed(tmp_path):
 
 
 def test_only_the_newest_30_reports_are_kept_and_nothing_else_removed(tmp_path):
-    logs = tmp_path / "home/Library/Logs/osxphotos-backup"
+    logs = tmp_path / "home/Library/Logs/Bilby Backup"
     logs.mkdir(parents=True)
     old = [logs / f"backup-2020-01-{day:02d}_03-00-00.csv.gz" for day in range(1, 32)]
     for path in old:
@@ -749,7 +774,7 @@ def test_only_the_newest_30_reports_are_kept_and_nothing_else_removed(tmp_path):
 def test_leftover_reports_are_compressed_and_then_counted(tmp_path):
     # A stopped run leaves its report uncompressed; the next run compresses it.
     import gzip
-    logs = tmp_path / "home/Library/Logs/osxphotos-backup"
+    logs = tmp_path / "home/Library/Logs/Bilby Backup"
     (logs / "b2").mkdir(parents=True)
     leftover = logs / "backup-2026-11-13_18-28-39.csv"
     leftover.write_bytes(b"partial")
@@ -794,7 +819,7 @@ def days(start, count):
 
 
 def test_logs_older_than_90_days_go_but_the_newest_30_stay(tmp_path):
-    logs = tmp_path / "home/Library/Logs/osxphotos-backup"
+    logs = tmp_path / "home/Library/Logs/Bilby Backup"
     # The cutoff is 90 days before 2026-11-14 10:00: 2026-08-16 10:00.
     old = make_logs(logs, days("2026-06-01", 30) + ["2026-08-16_09-59-59"])
     edge = make_logs(logs, ["2026-08-16_10-00-00"])
@@ -821,7 +846,7 @@ def test_logs_older_than_90_days_go_but_the_newest_30_stay(tmp_path):
 
 
 def test_logs_from_within_90_days_all_stay(tmp_path):
-    logs = tmp_path / "home/Library/Logs/osxphotos-backup"
+    logs = tmp_path / "home/Library/Logs/Bilby Backup"
     kept = make_logs(logs, ["2026-08-16_10-00-00"] + days("2026-08-17", 60))
     result, text, args, state = run_script(tmp_path, now=REQUEST_NOW)
     assert result.returncode == 0
@@ -829,7 +854,7 @@ def test_logs_from_within_90_days_all_stay(tmp_path):
 
 
 def test_a_backup_with_few_logs_keeps_even_old_ones(tmp_path):
-    logs = tmp_path / "home/Library/Logs/osxphotos-backup"
+    logs = tmp_path / "home/Library/Logs/Bilby Backup"
     kept = make_logs(logs, days("2025-01-01", 29))
     result, text, args, state = run_script(tmp_path, now=REQUEST_NOW)
     assert result.returncode == 0
@@ -881,17 +906,17 @@ def test_pause_gate_before_schedule_and_invalid_values_warn(tmp_path, pause, run
 
 @pytest.mark.parametrize('pause', ['resume', '2026-11-15 10:00', '2027-10-03 02:00'])
 def test_requested_run_bypasses_pause_and_preserves_it(tmp_path, pause):
-    raw = f'paused_until={pause}\n'.encode()
+    raw = f'paused_until={pause}\ndestination={tmp_path / "home" / DEST}\n'.encode()
     result, text, args, state = run_script(tmp_path, raw=raw, now=REQUEST_NOW,
                                           request=request_text(), marker=REQUEST_NOW)
     assert result.returncode == 0 and args
     assert 'Requested: Run Backup Now' in text
     assert f'paused_until={pause}' in text
     assert (state / 'backup-settings').read_bytes() == raw
-    before = list((tmp_path / "home/Library/Logs/osxphotos-backup").glob("*.log"))
+    before = list((tmp_path / "home/Library/Logs/Bilby Backup").glob("*.log"))
     result, _, args, _ = run_script(tmp_path, now=REQUEST_NOW)
     assert result.returncode == 0 and not (tmp_path / "stub/calls").exists()
-    assert list((tmp_path / "home/Library/Logs/osxphotos-backup").glob("*.log")) == before
+    assert list((tmp_path / "home/Library/Logs/Bilby Backup").glob("*.log")) == before
 
 
 def test_stop_interrupts_sidecar_download_and_leaves_no_child(tmp_path):
@@ -949,7 +974,7 @@ def test_cleanup_list_preserves_the_exact_template_and_path_bytes(tmp_path):
     at = args.index('--cleanup-command')
     assert args[at:at + 4] == ['--cleanup-command', CLEANUP_TEMPLATE,
                               '--cleanup-command-error', 'continue']
-    log, = (tmp_path / 'home/Library/Logs/osxphotos-backup').glob('*.log')
+    log, = (tmp_path / 'home/Library/Logs/Bilby Backup').glob('*.log')
     assert log.with_suffix('.cleanup').read_bytes() == b''.join(
         os.fsencode(path) + b'\0' for path in paths)
     assert "Clean-up list: 2 files\n" in text
@@ -973,7 +998,7 @@ def test_unclean_run_discards_the_list(tmp_path, summary, code, reason):
     _, text, _, _ = run_script(tmp_path, raw=b"cleanup=yes\n", summary=summary, code=code,
                                 hook=cleanup_command('/mock/old.jpg'))
     assert f'Clean-up list discarded: {reason}' in text
-    assert not list((tmp_path / 'home/Library/Logs/osxphotos-backup').glob('*.cleanup*'))
+    assert not list((tmp_path / 'home/Library/Logs/Bilby Backup').glob('*.cleanup*'))
 
 
 def test_cleanup_publication_failure_is_a_warning(tmp_path):
@@ -981,7 +1006,7 @@ def test_cleanup_publication_failure_is_a_warning(tmp_path):
     result, text, _, state = run_script(tmp_path, raw=b"cleanup=yes\n", hook=hook)
     assert result.returncode == 0 and (state / 'last-successful-backup').exists()
     assert 'Clean-up list discarded: could not publish the list' in text
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup'
     assert not list(logs.glob('*.cleanup.partial')) and not list(logs.glob('*.cleanup/*'))
 
 
@@ -989,7 +1014,7 @@ def test_stop_never_publishes_a_list_even_after_a_clean_summary(tmp_path):
     hook = cleanup_command('/mock/old.jpg') + f'echo "{SUMMARY}"\n' + STOP_HOOK
     result, text, _, _ = run_script(tmp_path, raw=b"cleanup=yes\n", hook=hook, stop_when='ready')
     assert result.returncode == 143 and 'Backup stopped:' in text
-    assert not list((tmp_path / 'home/Library/Logs/osxphotos-backup').glob('*.cleanup'))
+    assert not list((tmp_path / 'home/Library/Logs/Bilby Backup').glob('*.cleanup'))
 
 
 @pytest.mark.parametrize('last', [CLEAN, ''])
@@ -1001,7 +1026,7 @@ def test_cleanup_retry_replaces_the_partial_and_needs_its_own_summary(tmp_path, 
     result, text, _, _ = run_script(tmp_path, raw=b"cleanup=yes\n", hook=hook,
                                     passes=[(first, 0), (last, 0)])
     assert 'Retrying after downloading 1 evicted sidecars' in text
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup'
     assert f'\nFirst pass summary: {FAILED}\n' in text
     if last:
         assert result.returncode == 0
@@ -1025,7 +1050,7 @@ def test_cleanup_off_passes_no_options_or_list_environment(tmp_path):
 
 
 def test_tidy_removes_its_own_partials_and_lists_for_pruned_logs(tmp_path):
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup'
     old = make_logs(logs, days('2025-01-01', 31))
     files = [old[0].with_suffix('.cleanup'), old[-1].with_suffix('.cleanup'),
              logs / 'backup-2026-11-14_09-45-00.cleanup.partial',
@@ -1039,7 +1064,7 @@ def test_tidy_removes_its_own_partials_and_lists_for_pruned_logs(tmp_path):
 
 
 def test_a_new_run_never_reuses_a_leftover_lists_stamp(tmp_path):
-    logs = tmp_path / 'home/Library/Logs/osxphotos-backup'
+    logs = tmp_path / 'home/Library/Logs/Bilby Backup'
     logs.mkdir(parents=True)
     leftover = logs / 'backup-2026-11-14_10-00-00.cleanup'
     leftover.write_bytes(b'/mock/previous.jpg\0')
@@ -1073,3 +1098,35 @@ def test_other_interruptions_clean_up_without_claiming_an_explicit_stop(tmp_path
     assert not (state / 'active').exists()
     assert not (state / 'last-successful-backup').exists()
     assert_stub_children_gone(tmp_path)
+
+
+# --- Phase 14: which rsync a folder backup uses ------------------------------------------
+
+def chosen_rsync(tmp_path, *on_path: str, override: str = "") -> str:
+    # The script's own lines that choose rsync, run with only these on PATH.
+    lines = SCRIPT.read_text().splitlines()
+    start = lines.index("FOLDER_RSYNC=$(command -v rsync)")
+    end = lines.index("FOLDER_RSYNC=${PBM_FOLDER_RSYNC:-$FOLDER_RSYNC}")
+    folders = []
+    for n, path in enumerate(on_path):
+        folder = tmp_path / f"p{n}" / path.lstrip("/")
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        folder.write_text("#!/bin/sh\n")
+        folder.chmod(0o755)
+        folders.append(str(folder.parent))
+    code = "\n".join(lines[start:end + 1]) + '\nprintf "%s" "$FOLDER_RSYNC"\n'
+    done = subprocess.run(["/bin/bash", "-c", code], capture_output=True, text=True, timeout=10,
+                          env={"PATH": ":".join(folders + ["/usr/bin", "/bin"]),
+                               "PBM_FOLDER_RSYNC": override})
+    found = done.stdout
+    for n in range(len(on_path)):
+        found = found.replace(str(tmp_path / f"p{n}"), "")
+    return found
+
+
+def test_folder_backups_use_the_apps_rsync_else_homebrews_never_macos(tmp_path):
+    bundled = "/Applications/Bilby Backup.app/Contents/Resources/bin/rsync"
+    assert chosen_rsync(tmp_path, bundled) == bundled
+    assert chosen_rsync(tmp_path) == "/opt/homebrew/bin/rsync"          # macOS's openrsync
+    assert chosen_rsync(tmp_path, "/usr/local/bin/rsync") == "/opt/homebrew/bin/rsync"
+    assert chosen_rsync(tmp_path, override="/test/rsync") == "/test/rsync"
