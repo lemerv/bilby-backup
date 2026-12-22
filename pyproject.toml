@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bilby-backup"
-version = "0.2.10"
+version = "0.3.0"
 description = "Bilby Backup: backs up your Apple Photos library and shows what the backup is doing."
 requires-python = ">=3.12"
 # Lower bounds are the versions in use. Everything else is the standard library.

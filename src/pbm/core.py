@@ -7,7 +7,7 @@ from __future__ import annotations
 import subprocess
 from typing import Sequence
 
-VERSION = "0.2.10"   # keep in step with pyproject.toml
+VERSION = "0.3.0"   # keep in step with pyproject.toml
 APP_NAME = "Bilby Backup"   # the window, the menu bar and the app bundle
 
 
